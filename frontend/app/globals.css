@@ -1,0 +1,42 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  background: #f6f5ef;
+  color: #1d2a22;
+  line-height: 1.55;
+  --ink: #163d2f;
+  --border: #b9c0b7;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { background: #fffefb; border-bottom: 1px solid var(--border); }
+nav, main { width: min(100% - 2rem, 62rem); margin-inline: auto; }
+nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; padding-block: .85rem; }
+nav > div { display: flex; flex-wrap: wrap; gap: 1rem; }
+nav a { display: inline-flex; align-items: center; min-height: 44px; }
+.brand { font-family: Georgia, serif; font-size: 1.7rem; text-decoration: none; }
+main { padding-block: clamp(2rem, 6vw, 5rem); }
+h1, h2 { font-family: Georgia, serif; font-weight: 500; line-height: 1.1; margin: 0 0 1rem; overflow-wrap: anywhere; }
+h1 { font-size: clamp(2.25rem, 6vw, 4.25rem); }
+h2 { font-size: 1.65rem; }
+p { max-width: 62ch; }
+a { color: var(--ink); text-underline-offset: .18em; }
+:focus-visible { outline: 3px solid #8e4804; outline-offset: 3px; }
+.skip { position: absolute; left: .75rem; top: .5rem; transform: translateY(-200%); background: white; padding: .5rem; z-index: 2; }
+.skip:focus { transform: none; }
+button, .button { display: inline-block; cursor: pointer; min-height: 44px; padding: .55rem 1rem; border: 1px solid var(--ink); border-radius: .35rem; background: var(--ink); color: white; font: inherit; font-weight: 650; text-decoration: none; }
+button:disabled { opacity: .65; cursor: wait; }
+.secondary { color: var(--ink); background: white; }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.panel { background: #fffefb; border: 1px solid var(--border); border-radius: .65rem; padding: clamp(1rem, 3vw, 2rem); }
+form { display: grid; gap: .8rem; max-width: 32rem; }
+form button { justify-self: start; }
+label { display: grid; gap: .3rem; font-weight: 600; }
+input, select { min-width: 0; min-height: 44px; padding: .55rem; border: 1px solid #778578; border-radius: .25rem; font: inherit; color: inherit; background: white; }
+ol, ul { padding-inline-start: 1.25rem; }
+li { margin-block: .6rem; overflow-wrap: anywhere; }
+li a { display: inline-block; padding-block: .4rem; }
+[role="alert"] { color: #8e241c; }
+.actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-block: 1.25rem; }
+@media (max-width: 650px) { .columns { grid-template-columns: minmax(0, 1fr); } }

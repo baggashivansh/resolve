@@ -1,0 +1,51 @@
+spring:
+  datasource:
+    url: ${RESOLVE_DB_URL}
+    username: ${RESOLVE_DB_USER}
+    password: ${RESOLVE_DB_PASSWORD}
+  flyway:
+    user: ${RESOLVE_MIGRATION_USER:}
+    password: ${RESOLVE_MIGRATION_PASSWORD:}
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
+    datatype:
+      enum:
+        fail-on-numbers-for-enums: true
+  security:
+    oauth2:
+      client:
+        registration:
+          resolve:
+            provider: resolve
+            client-id: ${RESOLVE_OIDC_CLIENT_ID}
+            client-secret: ${RESOLVE_OIDC_CLIENT_SECRET}
+            authorization-grant-type: authorization_code
+            redirect-uri: ${RESOLVE_ORIGIN}/login/oauth2/code/resolve
+            scope: openid
+        provider:
+          resolve:
+            issuer-uri: ${RESOLVE_OIDC_ISSUER}
+server:
+  address: ${RESOLVE_BIND_ADDRESS:127.0.0.1}
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        secure: ${RESOLVE_SECURE_COOKIE:true}
+        http-only: true
+        same-site: lax
+  error:
+    include-message: never
+    include-stacktrace: never
+resolve:
+  origin: ${RESOLVE_ORIGIN}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+  flyway:
+    user: ${RESOLVE_MIGRATION_USER:${RESOLVE_DB_USER}}
+    password: ${RESOLVE_MIGRATION_PASSWORD:${RESOLVE_DB_PASSWORD}}

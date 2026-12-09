@@ -1,0 +1,31 @@
+{
+  "name": "resolve-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": "24.24.0",
+    "npm": "11.21.3"
+  },
+  "packageManager": "npm@11.21.3",
+  "scripts": {
+    "build": "next build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/node": "24.13.3",
+    "@types/react": "19.3.1",
+    "@types/react-dom": "19.3.0",
+    "eslint": "10.16.0",
+    "@playwright/test": "1.65.2",
+    "@next/eslint-plugin-next": "16.5.1",
+    "typescript-eslint": "8.75.0"
+  }
+}

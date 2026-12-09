@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "publicationStatus": "UNAPPROVED",
+  "stages": [
+    {
+      "id": "01-understand",
+      "status": "PRIMARY_VALIDATION_PENDING"
+    },
+    {
+      "id": "02-plan",
+      "status": "APPROVED"
+    },
+    {
+      "id": "03-build",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "id": "04-test",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "05-review",
+      "status": "VERIFICATION_PENDING"
+    },
+    {
+      "id": "06-document",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "07-ship",
+      "status": "NOT_STARTED"
+    },
+    {
+      "id": "08-automate",
+      "status": "NOT_STARTED"
+    }
+  ],
+  "records": [
+    {
+      "id": "RES-01-001",
+      "stage": "01-understand",
+      "path": "competition.md",
+      "status": "APPROVED_WITH_REVISIONS",
+      "criteria": [
+        "lifecycle",
+        "capabilities",
+        "model"
+      ]
+    },
+    {
+      "id": "RES-01-002",
+      "stage": "01-understand",
+      "path": "competition.md",
+      "status": "APPROVED_WITH_REVISIONS",
+      "criteria": [
+        "lifecycle",
+        "craft"
+      ]
+    },
+    {
+      "id": "RES-01-003",
+      "stage": "01-understand",
+      "path": "competition.md",
+      "status": "PRIMARY_VALIDATION_PENDING",
+      "criteria": [
+        "lifecycle",
+        "capabilities",
+        "model",
+        "problem"
+      ]
+    },
+    {
+      "id": "RES-01-004",
+      "stage": "01-understand",
+      "path": "competition.md",
+      "status": "PRIMARY_VALIDATION_PENDING",
+      "criteria": [
+        "lifecycle",
+        "problem"
+      ]
+    },
+    {
+      "id": "RES-02-001",
+      "stage": "02-plan",
+      "path": "competition.md",
+      "status": "APPROVED",
+      "criteria": [
+        "lifecycle",
+        "capabilities",
+        "model",
+        "craft",
+        "problem"
+      ]
+    },
+    {
+      "id": "RES-02-002",
+      "stage": "02-plan",
+      "path": "competition.md",
+      "status": "APPROVED",
+      "criteria": [
+        "lifecycle",
+        "craft"
+      ]
+    },
+    {
+      "id": "RES-03-001",
+      "stage": "03-build",
+      "path": "competition.md",
+      "status": "VERIFICATION_PENDING",
+      "criteria": [
+        "lifecycle",
+        "capabilities",
+        "model",
+        "craft"
+      ]
+    },
+    {
+      "id": "RES-05-001",
+      "stage": "05-review",
+      "path": "competition.md",
+      "status": "AWAITING_REMEDIATION_APPROVAL",
+      "criteria": [
+        "lifecycle",
+        "capabilities",
+        "model",
+        "craft"
+      ]
+    },
+    {
+      "id": "RES-05-002",
+      "stage": "05-review",
+      "path": "competition.md",
+      "status": "AWAITING_HUMAN_REVIEW",
+      "criteria": [
+        "lifecycle",
+        "capabilities",
+        "model",
+        "craft"
+      ]
+    }
+  ],
+  "publicArtifactAllowlist": []
+}
