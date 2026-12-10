@@ -7,3 +7,4 @@ This publication history is a sanitized derivative of the private development re
 - Recorded release candidate verification and limitations.
 - Added owner-scoped privacy and deletion controls.
 - Added a manual verification workflow and reusable evidence skill.
+- Recorded feature-freeze closure and the judge walkthrough.
