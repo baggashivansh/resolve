@@ -1,0 +1,146 @@
+name: Verify Resolve
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f
+        env:
+          POSTGRES_DB: resolve_ci
+          POSTGRES_USER: resolve_ci
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+        options: >-
+          --health-cmd "pg_isready -U resolve_ci -d resolve_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+        ports:
+          - 127.0.0.1:5432:5432
+    env:
+      SPRING_PROFILES_ACTIVE: local
+      RESOLVE_DB_URL: jdbc:postgresql://127.0.0.1:5432/resolve_ci
+      RESOLVE_DB_USER: resolve_ci
+      RESOLVE_DB_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: '21.0.13'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Verify checkout, toolchain and evidence
+        shell: bash
+        run: |
+          test "$(git rev-parse --show-object-format)" = sha256
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(node --version)" = v24.24.0
+          test "$(npm --version)" = 11.21.3
+          java -version
+          ./backend/mvnw --version
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path('evidence').resolve()
+          manifest = json.loads((root / 'manifest.json').read_text())
+          stages = [entry['id'] for entry in manifest['stages']]
+          assert sorted(stages) == [
+              '01-understand', '02-plan', '03-build', '04-test',
+              '05-review', '06-document', '07-ship', '08-automate',
+          ]
+          records = manifest['records']
+          assert len({record['id'] for record in records}) == len(records)
+          for record in records:
+              path = Path(record['path'].split('#', 1)[0])
+              assert record['stage'] in stages and not path.is_absolute()
+              assert '..' not in path.parts and (root / path).resolve().is_relative_to(root)
+              assert (root / path).is_file()
+          assert manifest['publicationStatus'] == 'UNAPPROVED'
+          assert manifest['publicArtifactAllowlist'] == []
+          PY
+      - name: Build and verify application
+        shell: bash
+        run: |
+          npm --prefix frontend ci --ignore-scripts --strict-peer-deps
+          npm --prefix frontend run lint -- --max-warnings=0
+          npm --prefix frontend run typecheck
+          npm --prefix frontend run build
+          ./backend/mvnw -B -ntp -f backend/pom.xml -Pquality clean verify
+          (cd frontend && ./node_modules/.bin/playwright install --with-deps chromium --only-shell)
+          npm --prefix frontend run test:e2e
+      - name: Inspect distribution and inventory runtime libraries
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from io import BytesIO
+          import json
+          import os
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          repo = Path.home() / '.m2' / 'repository'
+          artifacts = {}
+          for file in repo.rglob('*.jar'):
+              parts = file.relative_to(repo).parts
+              if len(parts) >= 4:
+                  artifacts.setdefault(file.name, []).append(('.'.join(parts[:-3]), parts[-3], parts[-2]))
+          components = []
+          with ZipFile('backend/target/resolve-0.1.0-SNAPSHOT.jar') as jar:
+              prefix = 'BOOT-INF/classes/static/'
+              files = {name.removeprefix(prefix): jar.read(name) for name in jar.namelist()
+                       if name.startswith(prefix) and not name.endswith('/')}
+              root = Path('frontend/out')
+              assert files == {str(file.relative_to(root)): file.read_bytes()
+                               for file in root.rglob('*') if file.is_file()}
+              assert 'demo/index.html' in files and 'evidence/index.html' in files
+              for name in jar.namelist():
+                  assert not any(item in name.lower() for item in (
+                      'browserlauncher', 'caseapiit', 'authorization-server', 'node_modules', 'libvips', 'sharp'))
+                  if not name.startswith('BOOT-INF/lib/') or not name.endswith('.jar'):
+                      continue
+                  filename = Path(name).name
+                  coordinates = artifacts.get(filename, [])
+                  if filename.startswith('spring-boot-jarmode-tools-'):
+                      with ZipFile(BytesIO(jar.read(name))) as nested:
+                          manifest = nested.read('META-INF/MANIFEST.MF').decode()
+                          version = filename.removeprefix('spring-boot-jarmode-tools-').removesuffix('.jar')
+                          assert f'Implementation-Version: {version}' in manifest
+                      coordinates = [('org.springframework.boot', 'spring-boot-jarmode-tools', version)]
+                  assert len(set(coordinates)) == 1, filename
+                  group, artifact, version = coordinates[0]
+                  components.append({'type': 'library', 'group': group, 'name': artifact, 'version': version,
+                                     'purl': f'pkg:maven/{group}/{artifact}@{version}'})
+          assert components
+          (Path(os.environ['RUNNER_TEMP']) / 'resolve.cdx.json').write_text(json.dumps({
+              'bomFormat': 'CycloneDX', 'specVersion': '1.5', 'version': 1, 'components': components,
+          }))
+          PY
+      - name: Scan source and dependencies
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          archive=trivy_0.77.0_Linux-64bit.tar.gz
+          curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/$archive" -o "$archive"
+          printf '%s  %s\n' c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 "$archive" | sha256sum -c -
+          tar -xzf "$archive" trivy
+          mkdir -p source npm
+          (cd "$GITHUB_WORKSPACE" && git archive HEAD) | tar -x -C source
+          cp source/frontend/package-lock.json npm/
+          ./trivy fs --offline-scan --scanners secret --exit-code 1 --format json -o secrets.json source
+          ./trivy fs --scanners vuln --include-dev-deps --severity HIGH,CRITICAL --exit-code 1 npm
+          ./trivy sbom --scanners vuln --severity HIGH,CRITICAL --exit-code 1 resolve.cdx.json
+          printf '%s\n' 'Evidence validation, build, browser, packaging, coverage, and scoped scans passed.' >> "$GITHUB_STEP_SUMMARY"
