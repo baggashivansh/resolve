@@ -40,10 +40,10 @@ test("creates and updates an owned case through a loopback OIDC session", async 
   await page.goto(deepLink!);
   await page.reload();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  await page.getByLabel("Status").selectOption("WAITING_FOR_MERCHANT");
+  await page.getByRole("combobox", { name: "Status" }).selectOption("WAITING_FOR_MERCHANT");
   await page.getByLabel("Follow-up date").fill("2026-12-12");
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("status")).toHaveText("Case updated.");
+  await expect(page.getByRole("status").filter({ hasText: "Case updated." })).toHaveText("Case updated.");
   await page.reload();
   await expect(page.getByLabel("Follow-up date")).toHaveValue("2026-12-12");
   await page.goto("/case/?id=invalid");
@@ -101,4 +101,62 @@ test("projects allowlisted synthetic evidence and exports no private records", a
       expect(readFileSync(join("out", file), "utf8"), file).not.toMatch(privateMarkers);
     }
   }
+});
+
+test("reviews synthetic evidence and downloads the approved case export", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/oauth2/authorization/resolve");
+  await page.getByLabel("Username").fill("synthetic-shopper");
+  await page.getByLabel("Password").fill("synthetic-local-only");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByLabel("Case title").fill("Synthetic evidence workflow");
+  await page.getByLabel("Merchant").fill("Example Shop");
+  await page.getByRole("button", { name: "Create case" }).click();
+  await page.getByRole("link", { name: "Synthetic evidence workflow" }).click();
+  await page.getByRole("button", { name: "Add evidence" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Choose one evidence source: upload a text file or paste text.");
+  await page.getByLabel("Or paste evidence").fill("Purchase amount: INR 123.40\nRefund issued: Checking");
+  await page.getByRole("button", { name: "Add evidence" }).focus();
+  await page.keyboard.press("Enter");
+  const candidate = page.getByRole("listitem").filter({ has: page.getByText("Purchase or charged amount · INR 123.40") });
+  await expect(candidate.getByText("Purchase amount: INR 123.40", { exact: false })).toBeVisible();
+  await candidate.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Exact order unknown" })).toContainText("INR 123.40");
+  const claim = page.getByRole("listitem").filter({ has: page.getByText("Merchant claimed refund issuance · Checking") });
+  await claim.getByRole("button", { name: "Correct" }).click();
+  await expect(page.getByLabel("Fact type")).toBeFocused();
+  await page.getByLabel("Details", { exact: true }).fill("Merchant says the refund is under review");
+  await page.getByRole("button", { name: "Save fact" }).click();
+  await expect(claim).toContainText("rejected");
+  await expect(claim.getByRole("link", { name: "Download source" })).toBeVisible();
+  await expect(page.getByText("Merchant claimed refund issuance · Merchant says the refund is under review", { exact: true }).first()).toBeVisible();
+  await page.getByLabel("Complaint draft").fill("Synthetic approved complaint");
+  await page.getByRole("checkbox", { name: "pasted-evidence.txt" }).check();
+  await page.getByRole("button", { name: "Preview export" }).click();
+  await expect(page.getByRole("heading", { name: "Export preview" })).toBeVisible();
+  await expect(page.getByText(/all confirmed facts in the chronology/)).toBeVisible();
+  const archive = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download grievance ZIP" }).click();
+  expect((await archive).suggestedFilename()).toBe("resolve-grievance.zip");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test("runs the isolated demo without a consumer session and rejects unknown selections", async ({ page, request }) => {
+  await page.goto("/demo/");
+  await expect(page.getByRole("heading", { name: "Synthetic demonstration" })).toBeVisible();
+  await page.getByRole("checkbox", { name: "Purchase or charged amount · INR 499.90" }).check();
+  await page.getByRole("button", { name: "Preview sample package" }).click();
+  await expect(page.getByText(/SYNTHETIC DEMONSTRATION — DO NOT SUBMIT/)).toContainText("INR 499.90");
+  const archive = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download sample ZIP" }).click();
+  expect((await archive).suggestedFilename()).toBe("resolve-synthetic-demo.zip");
+  await page.getByRole("button", { name: "Reset demo" }).click();
+  await expect(page.getByRole("heading", { name: "Sample preview" })).toHaveCount(0);
+  const token = await request.get("/api/v1/demo");
+  expect(token.headers()["x-csrf-token"]).toBeTruthy();
+  const result = await request.post("/api/v1/demo/preview", {
+    headers: { Origin: "http://localhost:18080", "X-CSRF-TOKEN": token.headers()["x-csrf-token"] },
+    data: { acceptedFactIds: ["00000000-0000-4000-8000-000000000001"], selectedAttachmentIds: [] },
+  });
+  expect(result.status()).toBe(422);
 });

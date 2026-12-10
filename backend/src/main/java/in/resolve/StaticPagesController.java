@@ -22,7 +22,7 @@ class StaticPagesController {
         return "forward:/index.html";
     }
 
-    @GetMapping({"/cases/", "/case/", "/evidence/"})
+    @GetMapping({"/cases/", "/case/", "/evidence/", "/demo/"})
     String page(jakarta.servlet.http.HttpServletRequest request) {
         return "forward:" + request.getRequestURI() + "index.html";
     }

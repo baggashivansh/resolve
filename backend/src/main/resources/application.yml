@@ -1,4 +1,9 @@
 spring:
+  servlet:
+    multipart:
+      max-file-size: 256KB
+      max-request-size: 320KB
+      file-size-threshold: 320KB
   datasource:
     url: ${RESOLVE_DB_URL}
     username: ${RESOLVE_DB_USER}

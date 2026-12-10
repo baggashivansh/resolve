@@ -2,12 +2,14 @@
 
 import { type FormEvent, Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { message, request, RequestError, statuses, type Case, type Session } from "../api";
+import { message, request, RequestError, statuses, type Session } from "../api";
+
+import EvidenceWorkspace, { type Detail } from "./evidence-workspace";
 
 function Workspace() {
   const id = useSearchParams().get("id") ?? "";
   const valid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-  const [view, setView] = useState<{ data: Case; version: string | null }>();
+  const [view, setView] = useState<{ data: Detail; version: string | null }>();
   const [session, setSession] = useState<Session>();
   const [error, setError] = useState("");
   const [anonymous, setAnonymous] = useState(false);
@@ -18,7 +20,7 @@ function Workspace() {
     if (!valid) return;
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    Promise.all([request<Session>("/api/v1/session", options), request<Case>(`/api/v1/cases/${id}`, options)])
+    Promise.all([request<Session>("/api/v1/session", options), request<Detail>(`/api/v1/cases/${id}`, options)])
       .then(([current, found]) => {
         if (controller.signal.aborted) return;
         setSession(current.data);
@@ -41,7 +43,7 @@ function Workspace() {
     setError("");
     setNotice("");
     try {
-      const saved = await request<Case>(`/api/v1/cases/${id}`, {
+      const saved = await request<Detail>(`/api/v1/cases/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": session.csrfToken, "If-Match": view.version },
         body: JSON.stringify(patch),
@@ -81,6 +83,9 @@ function Workspace() {
           </form>
         </section>
       )}
+      {view?.version && session && <EvidenceWorkspace key={id} data={view.data} session={session}
+        version={view.version} parentBusy={busy}
+        refresh={async () => setView(await request<Detail>(`/api/v1/cases/${id}`))} />}
     </>
   );
 }

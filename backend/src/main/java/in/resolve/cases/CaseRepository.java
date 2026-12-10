@@ -87,6 +87,12 @@ class CaseRepository {
                 .param("owner", owner).param("id", id).query(ROW).single();
     }
 
+    StoredCase touch(UUID owner, UUID id) {
+        return jdbc.sql("UPDATE grievance_case SET updated_at = clock_timestamp(), version = version + 1 "
+                        + "WHERE owner_id = :owner AND id = :id RETURNING " + COLUMNS)
+                .param("owner", owner).param("id", id).query(ROW).single();
+    }
+
     record StoredCase(UUID id, CaseService.Kind kind, String title, String merchant, CaseService.Status status,
                       LocalDate followUpOn, long version, Instant updatedAt) {}
 

@@ -68,12 +68,7 @@ class CaseService {
     @Transactional
     CaseRepository.StoredCase update(UUID owner, UUID id, String version, CaseController.Update patch) {
         var current = get(owner, id, true);
-        if (version == null) {
-            throw new Failure(HttpStatus.PRECONDITION_REQUIRED, "version_required");
-        }
-        if (!CaseController.etag(current).equals(version)) {
-            throw new Failure(HttpStatus.PRECONDITION_FAILED, "stale_version");
-        }
+        requireVersion(current, version);
         var status = patch.status() == null ? current.status() : patch.status();
         if (current.status() == Status.CLOSED && (patch.title() != null || patch.merchant() != null
                 || patch.followUpPresent() || status != Status.OPEN)) {
@@ -83,6 +78,15 @@ class CaseService {
         var merchant = patch.merchant() == null ? current.merchant() : patch.merchant();
         LocalDate date = patch.followUpPresent() ? patch.followUpOn() : current.followUpOn();
         return repository.update(owner, id, title, merchant, status, date);
+    }
+
+    static void requireVersion(CaseRepository.StoredCase row, String version) {
+        if (version == null) {
+            throw new Failure(HttpStatus.PRECONDITION_REQUIRED, "version_required");
+        }
+        if (!CaseController.etag(row).equals(version)) {
+            throw new Failure(HttpStatus.PRECONDITION_FAILED, "stale_version");
+        }
     }
 
     private static byte[] fingerprint(CaseController.Create input) {

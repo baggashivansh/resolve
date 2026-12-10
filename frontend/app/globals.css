@@ -40,3 +40,11 @@ li a { display: inline-block; padding-block: .4rem; }
 [role="alert"] { color: #8e241c; }
 .actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-block: 1.25rem; }
 @media (max-width: 650px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+section.panel + section.panel { margin-top: 1rem; }
+textarea { width: 100%; padding: .55rem; border: 1px solid #778578; border-radius: .25rem; font: inherit; }
+fieldset { margin: .8rem 0; min-width: 0; }
+fieldset label { display: block; }
+input[type="checkbox"] { min-height: auto; margin-inline-end: .45rem; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+blockquote { margin-inline: 0; padding-inline-start: .75rem; border-inline-start: 2px solid var(--border); }
+li button + button { margin-inline-start: .4rem; }

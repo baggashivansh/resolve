@@ -38,6 +38,11 @@ public class ApiErrors {
         return problem(HttpStatus.BAD_REQUEST, "invalid_request");
     }
 
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    ProblemDetail oversizedAttachment() {
+        return problem(HttpStatus.CONTENT_TOO_LARGE, "attachment_too_large");
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ProblemDetail validation(MethodArgumentNotValidException exception) {
         var problem = problem(HttpStatus.UNPROCESSABLE_CONTENT, "invalid_fields");

@@ -28,10 +28,12 @@ import org.springframework.web.bind.annotation.*;
 class CaseController {
     private final CaseService cases;
     private final SessionController sessions;
+    private final EvidenceService evidence;
 
-    CaseController(CaseService cases, SessionController sessions) {
+    CaseController(CaseService cases, SessionController sessions, EvidenceService evidence) {
         this.cases = cases;
         this.sessions = sessions;
+        this.evidence = evidence;
     }
 
     @GetMapping
@@ -41,28 +43,32 @@ class CaseController {
     }
 
     @PostMapping
-    ResponseEntity<CaseView> create(@AuthenticationPrincipal OidcUser user,
+    ResponseEntity<Detail> create(@AuthenticationPrincipal OidcUser user,
                                     @RequestHeader("Idempotency-Key") UUID key, @Valid @RequestBody Create input) {
-        var result = cases.create(sessions.accountId(user), key, input);
+        var owner = sessions.accountId(user);
+        var result = cases.create(owner, key, input);
+        var workspace = evidence.workspace(owner, result.row().id());
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .location(URI.create("/api/v1/cases/" + result.row().id()))
-                .eTag(etag(result.row())).body(CaseView.from(result.row()));
+                .eTag(etag(workspace.row())).body(Detail.from(workspace));
     }
 
     @GetMapping("/{id}")
-    ResponseEntity<CaseView> get(@AuthenticationPrincipal OidcUser user, @PathVariable UUID id) {
-        return response(cases.get(sessions.accountId(user), id, false));
+    ResponseEntity<Detail> get(@AuthenticationPrincipal OidcUser user, @PathVariable UUID id) {
+        return response(evidence.workspace(sessions.accountId(user), id));
     }
 
     @PatchMapping("/{id}")
-    ResponseEntity<CaseView> update(@AuthenticationPrincipal OidcUser user, @PathVariable UUID id,
+    ResponseEntity<Detail> update(@AuthenticationPrincipal OidcUser user, @PathVariable UUID id,
                                     @RequestHeader(value = "If-Match", required = false) String version,
                                     @RequestBody JsonNode input) {
-        return response(cases.update(sessions.accountId(user), id, version, Update.from(input)));
+        var owner = sessions.accountId(user);
+        cases.update(owner, id, version, Update.from(input));
+        return response(evidence.workspace(owner, id));
     }
 
-    private static ResponseEntity<CaseView> response(CaseRepository.StoredCase row) {
-        return ResponseEntity.ok().eTag(etag(row)).body(CaseView.from(row));
+    private static ResponseEntity<Detail> response(EvidenceService.Workspace workspace) {
+        return ResponseEntity.ok().eTag(etag(workspace.row())).body(Detail.from(workspace));
     }
 
     static String etag(CaseRepository.StoredCase row) {
@@ -109,6 +115,19 @@ class CaseController {
                 throw new IllegalArgumentException();
             }
             return value;
+        }
+    }
+
+    record Detail(UUID id, CaseService.Kind kind, String title, String merchant, CaseService.Status status,
+                  LocalDate followUpOn, Instant updatedAt, List<EvidenceService.Attachment> attachments,
+                  List<EvidenceFacts.Fact> facts, List<Resolution.Entry> timeline, List<Resolution.Gap> gaps,
+                  Resolution.Guidance guidance, Resolution.Draft draft) {
+        static Detail from(EvidenceService.Workspace workspace) {
+            var row = workspace.row();
+            var view = Resolution.prepare(workspace, Resolution.today());
+            return new Detail(row.id(), row.kind(), row.title(), row.merchant(), row.status(), row.followUpOn(),
+                    row.updatedAt(), workspace.attachments(), workspace.facts(), view.timeline(), view.gaps(),
+                    view.guidance(), view.draft());
         }
     }
 
