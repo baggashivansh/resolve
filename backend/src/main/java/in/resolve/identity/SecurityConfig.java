@@ -35,14 +35,14 @@ class SecurityConfig {
                 .csrf(csrf -> csrf.csrfTokenRepository(repository))
                 .exceptionHandling(errors -> errors.accessDeniedHandler(
                         (request, response, exception) -> error(response, 403, "access_denied")))
-                .addFilterBefore(requestGuard(origin, false), CsrfFilter.class)
+                .addFilterBefore(requestGuard(origin, null), CsrfFilter.class)
                 .build();
     }
 
     @Bean
     SecurityFilterChain security(HttpSecurity http, @Value("${resolve.origin}") String origin,
                                  @Value("${server.servlet.session.cookie.secure}") boolean secure,
-                                 @Value("${server.address}") String bindAddress)
+                                 @Value("${server.address}") String bindAddress, SessionController accounts)
             throws Exception {
         var address = URI.create(origin);
         boolean loopbackDevelopment = !secure && "http".equals(address.getScheme())
@@ -57,13 +57,16 @@ class SecurityConfig {
                                 "/index.txt", "/__next.__PAGE__.txt", "/__next._tree.txt",
                                 "/_next/**", "/health", "/oauth2/authorization/resolve",
                                 "/login/oauth2/code/resolve").permitAll()
-                        .requestMatchers("/api/v1/session", "/api/v1/cases", "/api/v1/cases/*",
+                        .requestMatchers("/api/v1/session", "/api/v1/account", "/api/v1/cases", "/api/v1/cases/*",
                                 "/api/v1/cases/*/attachments", "/api/v1/cases/*/attachments/*",
                                 "/api/v1/cases/*/facts", "/api/v1/cases/*/facts/*",
                                 "/api/v1/cases/*/export-preview", "/api/v1/cases/*/export", "/logout").authenticated()
                         .anyRequest().denyAll())
                 .oauth2Login(oidc -> oidc.successHandler((request, response, authentication) -> {
-                    request.getSession().setAttribute("resolveSignedInAt", Instant.now());
+                    var session = request.getSession();
+                    session.setAttribute(SessionController.ACCOUNT, accounts.resolveAccount(
+                            (org.springframework.security.oauth2.core.oidc.user.OidcUser) authentication.getPrincipal()));
+                    session.setAttribute(SessionController.SIGNED_IN, Instant.now());
                     response.sendRedirect("/cases/");
                 }).failureHandler((request, response, exception) -> response.sendRedirect("/?signIn=failed")))
                 .logout(logout -> logout.deleteCookies("JSESSIONID")
@@ -71,16 +74,16 @@ class SecurityConfig {
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> error(response, 401, "sign_in_required"))
                         .accessDeniedHandler((request, response, exception) -> error(response, 403, "access_denied")))
-                .addFilterBefore(requestGuard(origin, true), CsrfFilter.class)
+                .addFilterBefore(requestGuard(origin, accounts), CsrfFilter.class)
                 .build();
     }
 
-    private static OncePerRequestFilter requestGuard(String origin, boolean consumerSession) {
+    private static OncePerRequestFilter requestGuard(String origin, SessionController accounts) {
         return new OncePerRequestFilter() {
             @Override
             protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                             FilterChain chain) throws ServletException, IOException {
-                if (consumerSession) expireSession(request);
+                if (accounts != null && privateSessionRequest(request)) expireSession(request, accounts);
                 if (unsafeMethod(request) && !origin.equals(request.getHeader("Origin"))) {
                     error(response, 403, "invalid_origin");
                     return;
@@ -95,10 +98,19 @@ class SecurityConfig {
         };
     }
 
-    private static void expireSession(HttpServletRequest request) {
+    private static boolean privateSessionRequest(HttpServletRequest request) {
+        return request.getRequestURI().startsWith("/api/v1/") || "/logout".equals(request.getRequestURI());
+    }
+
+    private static void expireSession(HttpServletRequest request, SessionController accounts) {
         var session = request.getSession(false);
-        if (session != null && session.getAttribute("resolveSignedInAt") instanceof Instant start
-                && start.plus(Duration.ofHours(12)).isBefore(Instant.now())) session.invalidate();
+        if (session == null || !(session.getAttribute(SessionController.SIGNED_IN) instanceof Instant start)) return;
+        if (start.plus(Duration.ofHours(12)).isBefore(Instant.now())
+                || !(session.getAttribute(SessionController.ACCOUNT) instanceof java.util.UUID id)
+                || !accounts.accountExists(id)) {
+            session.invalidate();
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
     }
 
     private static boolean unsafeMethod(HttpServletRequest request) {

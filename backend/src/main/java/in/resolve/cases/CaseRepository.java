@@ -27,7 +27,9 @@ class CaseRepository {
 
     void lockAccount(UUID owner) {
         jdbc.sql("SELECT id FROM account WHERE id = :owner FOR UPDATE")
-                .param("owner", owner).query(UUID.class).single();
+                .param("owner", owner).query(UUID.class).optional()
+                .orElseThrow(() -> new in.resolve.ApiErrors.Failure(
+                        org.springframework.http.HttpStatus.UNAUTHORIZED, "sign_in_required"));
     }
 
     int count(UUID owner) {
@@ -91,6 +93,16 @@ class CaseRepository {
         return jdbc.sql("UPDATE grievance_case SET updated_at = clock_timestamp(), version = version + 1 "
                         + "WHERE owner_id = :owner AND id = :id RETURNING " + COLUMNS)
                 .param("owner", owner).param("id", id).query(ROW).single();
+    }
+
+    void delete(UUID owner, UUID id) {
+        jdbc.sql("DELETE FROM grievance_case WHERE owner_id = :owner AND id = :id")
+                .param("owner", owner).param("id", id).update();
+    }
+
+    int purgeClosedBefore(OffsetDateTime cutoff) {
+        return jdbc.sql("DELETE FROM grievance_case WHERE status = 'CLOSED' AND updated_at <= :cutoff")
+                .param("cutoff", cutoff).update();
     }
 
     record StoredCase(UUID id, CaseService.Kind kind, String title, String merchant, CaseService.Status status,

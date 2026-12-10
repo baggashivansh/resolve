@@ -5,3 +5,4 @@ This publication history is a sanitized derivative of the private development re
 - Established the Spring and Next.js foundation with tests and governance.
 - Implemented evidence review, complaint preparation and grievance archive.
 - Recorded release candidate verification and limitations.
+- Added owner-scoped privacy and deletion controls.

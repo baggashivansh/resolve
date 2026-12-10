@@ -57,6 +57,22 @@ function Workspace() {
     }
   }
 
+  async function deleteCase() {
+    if (!session || !view?.version || busy || !window.confirm("Delete this case and all its evidence and facts?")) return;
+    setBusy(true);
+    setError("");
+    try {
+      await request(`/api/v1/cases/${id}`, {
+        method: "DELETE",
+        headers: { "X-CSRF-TOKEN": session.csrfToken, "If-Match": view.version },
+      });
+      window.location.assign("/cases/");
+    } catch (cause) {
+      setError(message(cause));
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       <a href="/cases/">Back to cases</a>
@@ -81,6 +97,7 @@ function Workspace() {
               </>
             )}
           </form>
+          <div className="actions"><button type="button" className="secondary" disabled={busy} onClick={deleteCase}>Delete case</button></div>
         </section>
       )}
       {view?.version && session && <EvidenceWorkspace key={id} data={view.data} session={session}

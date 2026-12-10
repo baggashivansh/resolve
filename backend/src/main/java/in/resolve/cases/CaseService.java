@@ -80,6 +80,12 @@ class CaseService {
         return repository.update(owner, id, title, merchant, status, date);
     }
 
+    @Transactional
+    void delete(UUID owner, UUID id, String version) {
+        requireVersion(get(owner, id, true), version);
+        repository.delete(owner, id);
+    }
+
     static void requireVersion(CaseRepository.StoredCase row, String version) {
         if (version == null) {
             throw new Failure(HttpStatus.PRECONDITION_REQUIRED, "version_required");

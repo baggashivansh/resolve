@@ -160,3 +160,47 @@ test("runs the isolated demo without a consumer session and rejects unknown sele
   });
   expect(result.status()).toBe(422);
 });
+
+test("deleting a Resolve account revokes both sessions and a later sign-in starts empty", async ({ browser, page, baseURL }) => {
+  const second = await browser.newContext({ baseURL });
+  try {
+    async function signIn(login: typeof page) {
+      await login.goto("/oauth2/authorization/resolve");
+      await login.getByLabel("Username").fill("synthetic-shopper");
+      await login.getByLabel("Password").fill("synthetic-local-only");
+      await login.getByRole("button", { name: "Sign in" }).click();
+      await expect(login.getByRole("heading", { name: "Your cases" })).toBeVisible();
+    }
+    await signIn(page);
+    const other = await second.newPage();
+    await signIn(other);
+    const prior = await (await page.request.get("/api/v1/session")).json();
+    await page.getByLabel("Case title").fill("Deletion verification case");
+    await page.getByLabel("Merchant").fill("Fictional merchant");
+    await page.getByRole("button", { name: "Create case" }).click();
+    const path = await page.getByRole("link", { name: "Deletion verification case" }).getAttribute("href");
+    const caseId = new URL(path!, "http://localhost").searchParams.get("id");
+    const privatePath = `/api/v1/cases/${caseId}`;
+    const withoutCsrf = await page.request.delete("/api/v1/account", {
+      headers: { Origin: "http://localhost:18080" }, data: { confirm: true },
+    });
+    expect(withoutCsrf.status()).toBe(403);
+    const declined = await page.request.delete("/api/v1/account", {
+      headers: { Origin: "http://localhost:18080", "X-CSRF-TOKEN": prior.csrfToken }, data: { confirm: false },
+    });
+    expect(declined.status()).toBe(422);
+    page.once("dialog", dialog => dialog.accept());
+    await page.getByRole("button", { name: "Delete Resolve account" }).click();
+    await expect(page.getByRole("heading", { name: "Resolve a merchant grievance" })).toBeVisible();
+    expect((await page.request.get(privatePath)).status()).toBe(401);
+    expect((await other.request.get("/api/v1/session")).status()).toBe(401);
+    await page.goto("/oauth2/authorization/resolve");
+    await expect(page.getByRole("heading", { name: "Your cases" })).toBeVisible();
+    const fresh = await (await page.request.get("/api/v1/session")).json();
+    expect(fresh.accountId).not.toBe(prior.accountId);
+    await expect(page.getByText("You haven’t created a case yet.")).toBeVisible();
+    expect((await page.request.get(privatePath)).status()).toBe(404);
+  } finally {
+    await second.close();
+  }
+});

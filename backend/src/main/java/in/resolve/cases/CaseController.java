@@ -67,6 +67,13 @@ class CaseController {
         return response(evidence.workspace(owner, id));
     }
 
+    @DeleteMapping("/{id}")
+    ResponseEntity<Void> delete(@AuthenticationPrincipal OidcUser user, @PathVariable UUID id,
+                                @RequestHeader(value = "If-Match", required = false) String version) {
+        cases.delete(sessions.accountId(user), id, version);
+        return ResponseEntity.noContent().build();
+    }
+
     private static ResponseEntity<Detail> response(EvidenceService.Workspace workspace) {
         return ResponseEntity.ok().eTag(etag(workspace.row())).body(Detail.from(workspace));
     }

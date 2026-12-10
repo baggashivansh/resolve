@@ -86,6 +86,24 @@ export default function Cases() {
     }
   }
 
+  async function deleteAccount() {
+    if (!session || busy || !window.confirm("Delete your Resolve account and all its cases and evidence? Your sign-in provider account will remain active.")) return;
+    setBusy(true);
+    setError("");
+    try {
+      await request("/api/v1/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", "X-CSRF-TOKEN": session.csrfToken },
+        body: JSON.stringify({ confirm: true }),
+      });
+      window.location.assign("/");
+    } catch (cause) {
+      setError(cause instanceof RequestError && cause.status === 409
+        ? "Sign out and sign in again before deleting your Resolve account." : message(cause));
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       <h1>Your cases</h1>
@@ -94,7 +112,8 @@ export default function Cases() {
       {anonymous && <a className="button" href="/oauth2/authorization/resolve">Sign in</a>}
       {session && list && (
         <>
-          <div className="actions"><button className="secondary" disabled={busy} onClick={signOut}>Sign out</button></div>
+          <div className="actions"><button type="button" className="secondary" disabled={busy} onClick={signOut}>Sign out</button>
+            <button type="button" className="secondary" disabled={busy} onClick={deleteAccount}>Delete Resolve account</button></div>
           <div className="columns">
             <section className="panel" aria-labelledby="new-case">
               <h2 id="new-case">Create a case</h2>

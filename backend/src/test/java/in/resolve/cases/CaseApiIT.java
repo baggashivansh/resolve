@@ -25,7 +25,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import testsupport.BrowserLauncher;
 
-@SpringBootTest
+@SpringBootTest(properties = {"resolve.retention.enabled=true", "resolve.retention.closed-age=PT1M"})
 @ActiveProfiles("local")
 @AutoConfigureMockMvc
 class CaseApiIT {
@@ -38,6 +38,7 @@ class CaseApiIT {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbc;
+    @Autowired CaseRetention retention;
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -53,6 +54,87 @@ class CaseApiIT {
     @AfterAll
     static void closeIssuer() {
         ISSUER.close();
+    }
+
+    @Test
+    void ownerDeletionCascadesEvidenceAndRejectsStaleAndForeignRequests() throws Exception {
+        String subject = "delete-owner";
+        String path = create(subject, UUID.randomUUID());
+        String id = path.substring(path.lastIndexOf('/') + 1);
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "delete.txt", "text/plain",
+                "Order reference: DELETE-SAMPLE".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        mvc.perform(multipart(path + "/attachments").file(file).with(identity(subject)).with(csrf().asHeader())
+                        .header("Origin", ORIGIN).header("If-Match", "\"1\"")).andExpect(status().isCreated());
+        mvc.perform(delete(path).with(identity(subject)).header("Origin", ORIGIN).header("If-Match", "\"2\""))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete(path).with(identity("delete-foreign")).with(csrf().asHeader())
+                        .header("Origin", ORIGIN).header("If-Match", "\"2\"")).andExpect(status().isNotFound());
+        mvc.perform(delete(path).with(identity(subject)).with(csrf().asHeader())
+                        .header("Origin", ORIGIN).header("If-Match", "\"1\"")).andExpect(status().isPreconditionFailed());
+        mvc.perform(delete(path).with(identity(subject)).with(csrf().asHeader())
+                        .header("Origin", ORIGIN).header("If-Match", "\"2\"")).andExpect(status().isNoContent());
+        mvc.perform(get(path).with(identity(subject))).andExpect(status().isNotFound());
+        var counts = jdbc.sql("""
+                SELECT (SELECT count(*) FROM evidence_attachment WHERE case_id = :id)
+                    + (SELECT count(*) FROM case_fact WHERE case_id = :id)
+                """).param("id", UUID.fromString(id)).query(Integer.class).single();
+        org.assertj.core.api.Assertions.assertThat(counts).isZero();
+    }
+
+    @Test
+    void accountDeletionRequiresRecentSignInAndPreservesDataOnRefusal() throws Exception {
+        String subject = "stale-delete-account";
+        String path = create(subject, UUID.randomUUID());
+        mvc.perform(delete("/api/v1/account").with(identity(subject)).with(csrf().asHeader())
+                        .header("Origin", ORIGIN).contentType("application/json").content("{\"confirm\":true}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("recent_sign_in_required"));
+        mvc.perform(get(path).with(identity(subject))).andExpect(status().isOk());
+    }
+
+    @Test
+    void concurrentDeleteAndUpdateCannotBothSucceedAtTheSameVersion() throws Exception {
+        String subject = "delete-race";
+        String path = create(subject, UUID.randomUUID());
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var deleting = workers.submit(() -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException();
+                return mvc.perform(delete(path).with(identity(subject)).with(csrf().asHeader())
+                        .header("Origin", ORIGIN).header("If-Match", "\"1\"")).andReturn().getResponse().getStatus();
+            });
+            var updating = workers.submit(() -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException();
+                return mvc.perform(change(path, subject, "\"1\"", "{\"title\":\"Updated synthetic case\"}"))
+                        .andReturn().getResponse().getStatus();
+            });
+            org.assertj.core.api.Assertions.assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            int deleteStatus = deleting.get(10, TimeUnit.SECONDS);
+            int updateStatus = updating.get(10, TimeUnit.SECONDS);
+            org.assertj.core.api.Assertions.assertThat(java.util.List.of(deleteStatus, updateStatus))
+                    .isIn(java.util.List.of(204, 404), java.util.List.of(412, 200));
+        }
+    }
+
+    @Test
+    void syntheticRetentionPurgesExpiredClosedCasesAndPreservesOpenAndRecentCases() throws Exception {
+        String subject = "retention-owner";
+        String expired = create(subject, UUID.randomUUID());
+        String recent = create(subject, UUID.randomUUID());
+        String open = create(subject, UUID.randomUUID());
+        mvc.perform(change(expired, subject, "\"1\"", "{\"status\":\"CLOSED\"}")).andExpect(status().isOk());
+        mvc.perform(change(recent, subject, "\"1\"", "{\"status\":\"CLOSED\"}")).andExpect(status().isOk());
+        for (String path : java.util.List.of(expired, open)) {
+            jdbc.sql("UPDATE grievance_case SET updated_at = CURRENT_TIMESTAMP - interval '2 minutes' WHERE id = :id")
+                    .param("id", UUID.fromString(path.substring(path.lastIndexOf('/') + 1))).update();
+        }
+        retention.purge();
+        mvc.perform(get(expired).with(identity(subject))).andExpect(status().isNotFound());
+        mvc.perform(get(recent).with(identity(subject))).andExpect(status().isOk());
+        mvc.perform(get(open).with(identity(subject))).andExpect(status().isOk());
     }
 
     @Test
