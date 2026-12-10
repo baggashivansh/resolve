@@ -16,7 +16,7 @@
     },
     {
       "id": "04-test",
-      "status": "NOT_STARTED"
+      "status": "VERIFICATION_PENDING"
     },
     {
       "id": "05-review",
@@ -28,7 +28,7 @@
     },
     {
       "id": "07-ship",
-      "status": "NOT_STARTED"
+      "status": "VERIFICATION_PENDING"
     },
     {
       "id": "08-automate",
@@ -115,6 +115,18 @@
       ]
     },
     {
+      "id": "RES-03-002",
+      "stage": "03-build",
+      "path": "competition.md",
+      "status": "IMPLEMENTED",
+      "criteria": [
+        "lifecycle",
+        "capabilities",
+        "model",
+        "craft"
+      ]
+    },
+    {
       "id": "RES-05-001",
       "stage": "05-review",
       "path": "competition.md",
@@ -136,6 +148,43 @@
         "capabilities",
         "model",
         "craft"
+      ]
+    },
+    {
+      "id": "RES-05-003",
+      "stage": "05-review",
+      "path": "competition.md",
+      "status": "AWAITING_HUMAN_REVIEW",
+      "criteria": [
+        "lifecycle",
+        "capabilities",
+        "model",
+        "craft"
+      ]
+    },
+    {
+      "id": "RES-05-004",
+      "stage": "05-review",
+      "path": "competition.md",
+      "status": "VERIFICATION_PENDING",
+      "criteria": [
+        "lifecycle",
+        "capabilities",
+        "model",
+        "craft"
+      ]
+    },
+    {
+      "id": "RES-07-001",
+      "stage": "07-ship",
+      "path": "competition.md",
+      "status": "VERIFICATION_PENDING",
+      "criteria": [
+        "lifecycle",
+        "capabilities",
+        "model",
+        "craft",
+        "problem"
       ]
     }
   ],
