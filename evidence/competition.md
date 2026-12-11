@@ -9,3 +9,4 @@ This publication history is a sanitized derivative of the private development re
 - Added a manual verification workflow and reusable evidence skill.
 - Recorded feature-freeze closure and the judge walkthrough.
 - Implemented the durable deletion journal and regression checks.
+- Refined the fictional judge sign-in and entry experience.

@@ -12,6 +12,11 @@ test("creates and updates an owned case through a loopback OIDC session", async 
   await expect(page.getByRole("main").getByRole("alert")).toHaveText("Sign-in could not be completed. Please try again.");
   await expect(page.getByText("PRIVATE_PROVIDER_DETAIL")).toHaveCount(0);
   await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Demo sign-in" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Try the demo without signing in" })).toBeVisible();
+  await page.getByLabel("Password").fill("incorrect-synthetic-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Sign-in failed. Check the demo credentials and try again.");
   await page.getByLabel("Username").fill("synthetic-shopper");
   await page.getByLabel("Password").fill("synthetic-local-only");
   await page.getByRole("button", { name: "Sign in" }).click();

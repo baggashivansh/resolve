@@ -48,3 +48,8 @@ input[type="checkbox"] { min-height: auto; margin-inline-end: .45rem; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 blockquote { margin-inline: 0; padding-inline-start: .75rem; border-inline-start: 2px solid var(--border); }
 li button + button { margin-inline-start: .4rem; }
+
+.entry-options { margin-block-start: 1.75rem; align-items: stretch; }
+.entry-options .panel { display: flex; flex-direction: column; align-items: start; }
+.entry-options .panel p { margin-block: 0 1.15rem; }
+.entry-options .button { margin-block-start: auto; }
