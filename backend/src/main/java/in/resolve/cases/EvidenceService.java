@@ -1,6 +1,7 @@
 package in.resolve.cases;
 
 import in.resolve.ApiErrors.Failure;
+import in.resolve.DeletionJournal;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -24,11 +25,13 @@ class EvidenceService {
     private final JdbcClient jdbc;
     private final CaseService cases;
     private final CaseRepository repository;
+    private final DeletionJournal journal;
 
-    EvidenceService(JdbcClient jdbc, CaseService cases, CaseRepository repository) {
+    EvidenceService(JdbcClient jdbc, CaseService cases, CaseRepository repository, DeletionJournal journal) {
         this.jdbc = jdbc;
         this.cases = cases;
         this.repository = repository;
+        this.journal = journal;
     }
 
     @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
@@ -115,10 +118,12 @@ class EvidenceService {
     @Transactional
     CaseRepository.StoredCase deleteAttachment(UUID owner, UUID id, UUID aid, String tag) {
         writable(owner, id, tag);
-        if (jdbc.sql("DELETE FROM evidence_attachment WHERE case_id = :id AND id = :aid")
-                .param("id", id).param("aid", aid).update() == 0) {
-            throw new Failure(HttpStatus.NOT_FOUND, "attachment_not_found");
-        }
+        var exists = jdbc.sql("SELECT EXISTS (SELECT 1 FROM evidence_attachment WHERE case_id = :id AND id = :aid)")
+                .param("id", id).param("aid", aid).query(Boolean.class).single();
+        if (!exists) throw new Failure(HttpStatus.NOT_FOUND, "attachment_not_found");
+        journal.record(DeletionJournal.Kind.ATTACHMENT, owner, id, aid);
+        jdbc.sql("DELETE FROM evidence_attachment WHERE case_id = :id AND id = :aid")
+                .param("id", id).param("aid", aid).update();
         return repository.touch(owner, id);
     }
 
@@ -152,6 +157,7 @@ class EvidenceService {
         if (factState(id, fid) != EvidenceFacts.State.CONFIRMED) {
             throw new Failure(HttpStatus.CONFLICT, "fact_not_confirmed");
         }
+        journal.record(DeletionJournal.Kind.FACT, owner, id, fid);
         jdbc.sql("DELETE FROM case_fact WHERE case_id = :id AND id = :fid")
                 .param("id", id).param("fid", fid).update();
         return repository.touch(owner, id);

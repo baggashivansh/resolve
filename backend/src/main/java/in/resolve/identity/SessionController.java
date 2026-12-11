@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 
 import in.resolve.ApiErrors.Failure;
+import in.resolve.DeletionJournal;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -26,10 +27,12 @@ public class SessionController {
     static final String SIGNED_IN = "resolveSignedInAt";
     private final JdbcClient jdbc;
     private final HttpServletRequest request;
+    private final DeletionJournal journal;
 
-    public SessionController(JdbcClient jdbc, HttpServletRequest request) {
+    public SessionController(JdbcClient jdbc, HttpServletRequest request, DeletionJournal journal) {
         this.jdbc = jdbc;
         this.request = request;
+        this.journal = journal;
     }
 
     @GetMapping("/api/v1/session")
@@ -51,8 +54,7 @@ public class SessionController {
             throw new Failure(HttpStatus.CONFLICT, "recent_sign_in_required");
         }
         var id = accountId((OidcUser) auth.getPrincipal());
-        int deleted = jdbc.sql("DELETE FROM account WHERE id = :id").param("id", id).update();
-        if (deleted == 0) throw new Failure(HttpStatus.NOT_FOUND, "account_not_found");
+        journal.deleteAccount(id);
         new SecurityContextLogoutHandler().logout(request, response, auth);
         return ResponseEntity.noContent().build();
     }

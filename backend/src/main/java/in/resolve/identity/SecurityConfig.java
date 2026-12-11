@@ -1,5 +1,6 @@
 package in.resolve.identity;
 
+import in.resolve.DeletionJournal;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
@@ -35,14 +36,15 @@ class SecurityConfig {
                 .csrf(csrf -> csrf.csrfTokenRepository(repository))
                 .exceptionHandling(errors -> errors.accessDeniedHandler(
                         (request, response, exception) -> error(response, 403, "access_denied")))
-                .addFilterBefore(requestGuard(origin, null), CsrfFilter.class)
+                .addFilterBefore(requestGuard(origin, null, null), CsrfFilter.class)
                 .build();
     }
 
     @Bean
     SecurityFilterChain security(HttpSecurity http, @Value("${resolve.origin}") String origin,
                                  @Value("${server.servlet.session.cookie.secure}") boolean secure,
-                                 @Value("${server.address}") String bindAddress, SessionController accounts)
+                                 @Value("${server.address}") String bindAddress, SessionController accounts,
+                                 DeletionJournal journal)
             throws Exception {
         var address = URI.create(origin);
         boolean loopbackDevelopment = !secure && "http".equals(address.getScheme())
@@ -74,15 +76,19 @@ class SecurityConfig {
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> error(response, 401, "sign_in_required"))
                         .accessDeniedHandler((request, response, exception) -> error(response, 403, "access_denied")))
-                .addFilterBefore(requestGuard(origin, accounts), CsrfFilter.class)
+                .addFilterBefore(requestGuard(origin, accounts, journal), CsrfFilter.class)
                 .build();
     }
 
-    private static OncePerRequestFilter requestGuard(String origin, SessionController accounts) {
+    private static OncePerRequestFilter requestGuard(String origin, SessionController accounts, DeletionJournal journal) {
         return new OncePerRequestFilter() {
             @Override
             protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                             FilterChain chain) throws ServletException, IOException {
+                if (journal != null && !journal.available()) {
+                    error(response, 503, "deletion_journal_unavailable");
+                    return;
+                }
                 if (accounts != null && privateSessionRequest(request)) expireSession(request, accounts);
                 if (unsafeMethod(request) && !origin.equals(request.getHeader("Origin"))) {
                     error(response, 403, "invalid_origin");

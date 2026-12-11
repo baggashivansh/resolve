@@ -1,6 +1,7 @@
 package in.resolve.cases;
 
 import in.resolve.ApiErrors.Failure;
+import in.resolve.DeletionJournal;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -26,10 +27,12 @@ class CaseService {
     enum Status { OPEN, WAITING_FOR_MERCHANT, CLOSED }
 
     private final CaseRepository repository;
+    private final DeletionJournal journal;
     private final byte[] cursorKey = new SecureRandom().generateSeed(32);
 
-    CaseService(CaseRepository repository) {
+    CaseService(CaseRepository repository, DeletionJournal journal) {
         this.repository = repository;
+        this.journal = journal;
     }
 
     @Transactional
@@ -83,6 +86,7 @@ class CaseService {
     @Transactional
     void delete(UUID owner, UUID id, String version) {
         requireVersion(get(owner, id, true), version);
+        journal.record(DeletionJournal.Kind.CASE, owner, id, null);
         repository.delete(owner, id);
     }
 

@@ -100,10 +100,15 @@ class CaseRepository {
                 .param("owner", owner).param("id", id).update();
     }
 
-    int purgeClosedBefore(OffsetDateTime cutoff) {
-        return jdbc.sql("DELETE FROM grievance_case WHERE status = 'CLOSED' AND updated_at <= :cutoff")
-                .param("cutoff", cutoff).update();
+    List<ExpiredCase> expiredClosedBefore(OffsetDateTime cutoff) {
+        return jdbc.sql("""
+                SELECT id, owner_id FROM grievance_case WHERE status = 'CLOSED' AND updated_at <= :cutoff
+                ORDER BY id FOR UPDATE
+                """).param("cutoff", cutoff).query((rs, index) ->
+                new ExpiredCase(rs.getObject("id", UUID.class), rs.getObject("owner_id", UUID.class))).list();
     }
+
+    record ExpiredCase(UUID id, UUID owner) {}
 
     record StoredCase(UUID id, CaseService.Kind kind, String title, String merchant, CaseService.Status status,
                       LocalDate followUpOn, long version, Instant updatedAt) {}

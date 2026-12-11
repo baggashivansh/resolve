@@ -39,6 +39,7 @@ class CaseApiIT {
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbc;
     @Autowired CaseRetention retention;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -54,6 +55,78 @@ class CaseApiIT {
     @AfterAll
     static void closeIssuer() {
         ISSUER.close();
+    }
+
+    @Test
+    void durableRestoreRefusesWrongWatermarkAndReplaysInterruptedDeletion(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        String subject = "restore-replay";
+        String deleted = create(subject, UUID.randomUUID());
+        String kept = create(subject, UUID.randomUUID());
+        UUID deletedId = UUID.fromString(deleted.substring(deleted.lastIndexOf('/') + 1));
+        UUID owner = jdbc.sql("SELECT owner_id FROM grievance_case WHERE id = :id")
+                .param("id", deletedId).query(UUID.class).single();
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "restore.txt", "text/plain",
+                "Order reference: RESTORE-FICTIONAL".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        mvc.perform(multipart(deleted + "/attachments").file(file).with(identity(subject)).with(csrf().asHeader())
+                        .header("Origin", ORIGIN).header("If-Match", "\"1\"")).andExpect(status().isCreated());
+        UUID keptId = UUID.fromString(kept.substring(kept.lastIndexOf('/') + 1));
+        String accountCase = create("restore-erased-account", UUID.randomUUID());
+        UUID accountCaseId = UUID.fromString(accountCase.substring(accountCase.lastIndexOf('/') + 1));
+        UUID erasedAccount = jdbc.sql("SELECT owner_id FROM grievance_case WHERE id = :id")
+                .param("id", accountCaseId).query(UUID.class).single();
+        var attached = mvc.perform(multipart(kept + "/attachments").file(file).with(identity(subject)).with(csrf().asHeader())
+                        .header("Origin", ORIGIN).header("If-Match", "\"1\"")).andExpect(status().isCreated())
+                .andReturn().getResponse();
+        var upload = tools.jackson.databind.json.JsonMapper.shared().readTree(attached.getContentAsByteArray());
+        UUID attachmentId = UUID.fromString(upload.at("/attachment/id").asString());
+        var createdFact = mvc.perform(jsonPost(kept + "/facts", subject, "\"2\"",
+                        "{\"kind\":\"NOTE\",\"value\":{\"text\":\"Synthetic manual note\"}}"))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        UUID factId = UUID.fromString(tools.jackson.databind.json.JsonMapper.shared()
+                .readTree(createdFact.getContentAsByteArray()).get("id").asString());
+        var environment = new org.springframework.core.env.StandardEnvironment();
+        environment.setActiveProfiles("local");
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        String watermark;
+        try (var original = new in.resolve.DeletionJournal(jdbc, tx, environment, dir.toString(), false, "")) {
+            tx.executeWithoutResult(status -> {
+                original.record(in.resolve.DeletionJournal.Kind.CASE, owner, deletedId, null);
+                original.record(in.resolve.DeletionJournal.Kind.ATTACHMENT, owner, keptId, attachmentId);
+                original.record(in.resolve.DeletionJournal.Kind.FACT, owner, keptId, factId);
+                original.deleteAccount(erasedAccount);
+                status.setRollbackOnly();
+            });
+            watermark = original.watermark();
+            org.assertj.core.api.Assertions.assertThat(original.available()).isFalse();
+            assertThatThrownBy(() -> new in.resolve.DeletionJournal(jdbc, tx, environment, dir.toString(), false, ""))
+                    .isInstanceOf(java.nio.channels.OverlappingFileLockException.class);
+        }
+        assertThatThrownBy(() -> new in.resolve.DeletionJournal(jdbc, tx, environment, dir.toString(), true, ""))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> new in.resolve.DeletionJournal(jdbc, tx, environment, dir.toString(), true, "0:missing"))
+                .isInstanceOf(java.io.IOException.class);
+        mvc.perform(get(deleted).with(identity(subject))).andExpect(status().isOk());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try (var replayed = new in.resolve.DeletionJournal(jdbc, tx, environment, dir.toString(), true, watermark)) {
+                org.assertj.core.api.Assertions.assertThat(replayed.watermark()).isEqualTo(watermark);
+            }
+        }
+        mvc.perform(get(deleted).with(identity(subject))).andExpect(status().isNotFound());
+        mvc.perform(get(kept).with(identity(subject))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.facts.length()").value(0)).andExpect(jsonPath("$.attachments.length()").value(0));
+        mvc.perform(get(accountCase).with(identity("restore-erased-account"))).andExpect(status().isNotFound());
+        var children = jdbc.sql("""
+                SELECT (SELECT count(*) FROM evidence_attachment WHERE case_id = :id)
+                    + (SELECT count(*) FROM case_fact WHERE case_id = :id)
+                """).param("id", deletedId).query(Integer.class).single();
+        org.assertj.core.api.Assertions.assertThat(children).isZero();
+        var entry = dir.resolve("00000000000000000001.entry");
+        org.assertj.core.api.Assertions.assertThat(java.nio.file.Files.readString(entry))
+                .contains(owner.toString(), deletedId.toString()).doesNotContain("RESTORE-FICTIONAL");
+        java.nio.file.Files.writeString(entry, "corrupt");
+        assertThatThrownBy(() -> new in.resolve.DeletionJournal(jdbc, tx, environment, dir.toString(), true, watermark))
+                .isInstanceOf(java.io.IOException.class);
     }
 
     @Test
