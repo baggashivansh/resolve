@@ -12,7 +12,7 @@
     },
     {
       "id": "03-build",
-      "status": "IN_PROGRESS"
+      "status": "VERIFICATION_PENDING"
     },
     {
       "id": "04-test",
@@ -24,7 +24,7 @@
     },
     {
       "id": "06-document",
-      "status": "NOT_STARTED"
+      "status": "VERIFICATION_PENDING"
     },
     {
       "id": "07-ship",
@@ -221,6 +221,67 @@
         "model",
         "craft",
         "problem"
+      ]
+    },
+    {
+      "id": "RES-07-004",
+      "stage": "07-ship",
+      "path": "competition.md",
+      "status": "VERIFICATION_PENDING",
+      "criteria": [
+        "lifecycle",
+        "capabilities",
+        "model",
+        "craft",
+        "problem"
+      ]
+    },
+    {
+      "id": "RES-07-006",
+      "stage": "07-ship",
+      "path": "competition.md",
+      "status": "VERIFICATION_PENDING",
+      "criteria": [
+        "lifecycle",
+        "capabilities",
+        "model",
+        "craft"
+      ]
+    },
+    {
+      "id": "RES-07-006-DOC",
+      "stage": "06-document",
+      "path": "competition.md",
+      "status": "VERIFIED_LOCALLY",
+      "criteria": [
+        "lifecycle",
+        "capabilities",
+        "model",
+        "craft"
+      ]
+    },
+    {
+      "id": "RES-07-006-TEST",
+      "stage": "04-test",
+      "path": "competition.md",
+      "status": "VERIFIED_LOCALLY",
+      "criteria": [
+        "lifecycle",
+        "capabilities",
+        "model",
+        "craft"
+      ]
+    },
+    {
+      "id": "RES-07-005",
+      "stage": "07-ship",
+      "path": "competition.md",
+      "status": "VERIFICATION_PENDING",
+      "criteria": [
+        "lifecycle",
+        "capabilities",
+        "model",
+        "craft"
       ]
     }
   ],
