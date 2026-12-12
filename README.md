@@ -1,23 +1,114 @@
-# Resolve
+<h1 align="center">Resolve</h1>
+<p align="center"><strong>Evidence-backed consumer complaints for India.</strong></p>
+<p align="center"><em>From scattered evidence to a stronger complaint.</em></p>
+<p align="center">Resolve helps consumers organize evidence, verify source-linked facts, reconstruct timelines, and prepare reviewable complaint packets for delayed merchant refunds and incorrect charges.</p>
 
-Resolve helps people in India prepare evidence-backed complaints about delayed merchant refunds and incorrect charges. It links suggested facts to their sources, organizes confirmed details into a timeline, and exports a reviewable complaint packet. The consumer decides what to share.
+<p align="center">
+  <a href="evidence/competition.md"><img alt="Built with Codex" src="https://img.shields.io/badge/Built_with-Codex-29483e"></a>
+  <a href="https://github.com/baggashivansh/resolve/actions/runs/48778008117"><img alt="GitHub Actions verification passed" src="https://img.shields.io/badge/Verification-passed-236c4f"></a>
+  <a href="LICENSE"><img alt="Apache 2.0 license" src="https://img.shields.io/badge/License-Apache--2.0-455766"></a>
+  <a href="https://github.com/baggashivansh/resolve/releases/tag/v0.1.0-submission-rc.3"><img alt="Published release v0.1.0-submission-rc.3" src="https://img.shields.io/badge/Release-rc.3-455766"></a>
+</p>
+
+<p align="center">
+  <a href="https://resolve-showcase.pages.dev/">Product Showcase</a> ·
+  <a href="https://resolve-showcase.pages.dev/#demo">Watch Demo</a> ·
+  <a href="evidence/competition.md">Codex Evidence</a> ·
+  <a href="https://github.com/baggashivansh/resolve/releases/tag/v0.1.0-submission-rc.3">Runnable Release</a>
+</p>
 
 ## Product demonstration
 
-The three-minute walkthrough follows a fictional refund case from pasted evidence and source-linked review to an editable complaint and downloadable ZIP. The footage uses the running application and includes AI-assisted narration and captions.
+[![Resolve product demonstration thumbnail](https://resolve-showcase.pages.dev/assets/resolve-demo-thumbnail.png)](https://resolve-showcase.pages.dev/#demo)
 
-[![Resolve three-minute product walkthrough](https://resolve-showcase.pages.dev/assets/resolve-demo-thumbnail.png)](https://resolve-showcase.pages.dev/#demo)
+In three minutes, see a fictional refund case move through the running application from raw evidence to a complaint ZIP. The video includes AI-assisted English narration and captions.
 
-- [Watch the three-minute walkthrough](https://resolve-showcase.pages.dev/#demo)
-- [Source-linked fact review](https://resolve-showcase.pages.dev/assets/source.png) · [Confirmed timeline](https://resolve-showcase.pages.dev/assets/timeline.png) · [Export preview](https://resolve-showcase.pages.dev/assets/preview.png)
-- [Download the fictional complaint packet](https://resolve-showcase.pages.dev/assets/resolve-fictional-complaint.zip)
-- [Read the walkthrough and Codex evidence](evidence/competition.md#three-minute-walkthrough)
-- [Run the existing synthetic source release](https://github.com/baggashivansh/resolve/releases/tag/v0.1.0-submission-rc.3)
-- [See the successful release verification run](https://github.com/baggashivansh/resolve/actions/runs/48778008117)
+**27 passing tests in hosted CI** · **96.28% core line / 83.44% core branch coverage locally** · **8 documented lifecycle stages**
 
-## Current status
+## The problem
 
-The local case workspace supports private text evidence, source-linked fact review, a timeline, evidence suggestions, complaint drafting and a previewed ZIP export. The synthetic demo exercises the same extraction, drafting and archive logic without a consumer account. Use synthetic evidence exclusively while the operational release gates and primary user validation remain open.
+When a refund stalls or a merchant charge is wrong, receipts, messages, and transaction records rarely tell the story in order. Preparing a complaint means reconciling dates and exact amounts, deciding what each document supports, and finding the records that are still missing.
+
+## How Resolve works
+
+1. **Collect evidence.** Paste text or upload a UTF-8 text file. Deterministic rules extract candidate facts and retain their source excerpts.
+2. **Review what the evidence supports.** Confirm or correct candidates, including exact INR amounts. Corrections keep the original candidate and its source available. A merchant’s claim that it initiated a refund does not establish that the money arrived.
+3. **Reconstruct the timeline.** Review confirmed events in order, see where dates are uncertain, and check for missing items such as a refund reference or proof of credit.
+4. **Prepare the packet.** Edit the generated complaint, select supporting evidence, and preview the ZIP before downloading. The consumer decides what to share.
+
+## Inside the case workspace
+
+### Trace a suggested fact
+
+[![Suggested charge with its INR amount and source excerpt](https://resolve-showcase.pages.dev/assets/source.png)](https://resolve-showcase.pages.dev/assets/source.png)
+
+Review the exact excerpt behind the suggestion before confirming it.
+
+### Reconstruct the timeline
+
+[![Confirmed purchase and cancellation timeline](https://resolve-showcase.pages.dev/assets/timeline.png)](https://resolve-showcase.pages.dev/assets/timeline.png)
+
+See confirmed events, source links, and the remaining evidence gaps together.
+
+### Review the export
+
+[![Complaint draft and selected evidence in the export preview](https://resolve-showcase.pages.dev/assets/preview.png)](https://resolve-showcase.pages.dev/assets/preview.png)
+
+Check the complaint and selected evidence before downloading. [Download the fictional complaint packet](https://resolve-showcase.pages.dev/assets/resolve-fictional-complaint.zip).
+
+## Architecture
+
+```mermaid
+flowchart TD
+    UI["Browser: Next.js static export and TypeScript"]
+    subgraph App["Spring Boot modular monolith"]
+        Access["Spring Security: OIDC session and owner-scoped access"]
+        Evidence["Text evidence and deterministic extraction"]
+        Review["Fact review, timeline and missing evidence"]
+        Draft["Complaint generation"]
+        Export["Preview-bound ZIP export"]
+        Data["Spring JDBC persistence"]
+        Delete["Case and account deletion"]
+    end
+    DB[("PostgreSQL")]
+    Journal["Deletion intent journal"]
+    UI -->|Same-origin REST| Access
+    Access --> Evidence & Review & Draft & Export & Delete
+    Evidence --> Review --> Draft --> Export
+    Evidence & Review & Export & Delete --> Data
+    Data --> DB
+    Delete --> Journal
+```
+
+Spring Boot serves the static frontend and REST API on one origin. Server-managed OIDC sessions establish identity, and owner-scoped queries enforce access to private cases. A test-only loopback issuer supports the synthetic setup.
+
+Text extraction and complaint generation are deterministic. Monetary values use exact decimals. The export preview binds the current case version, selected evidence, and edited complaint to the ZIP. Durable deletion intent supports replay during restore; provider-backed restoration remains unverified.
+
+### Technology stack
+
+- **Frontend** — Next.js 16.5.1 static export, React, TypeScript and CSS.
+- **Backend and persistence** — Java 21, Spring Boot 4.2.0, Spring JDBC, PostgreSQL and Flyway.
+- **Authentication** — Spring Security, OIDC authorization code flow, server-managed sessions and CSRF protection.
+- **Testing and quality** — JUnit, PostgreSQL integration tests, Playwright/Chromium, JaCoCo, ESLint, TypeScript checks, SonarQube and Trivy.
+- **Automation and showcase** — GitHub Actions, repository-local Codex evidence skill, and Cloudflare Pages for the static presentation.
+
+## Built with Codex
+
+**Understand → Plan → Build → Test → Review → Document → Ship → Automate**
+
+Codex helped inspect the repository and research the problem, turn requirements into scoped implementation and tests, debug browser and backend failures, review code and scan artifacts, document a reproducible release, and automate verification. The evidence skill helped record observed results and gaps.
+
+- **Multipart CSRF test harness** — Matched the test request to the browser’s multipart and CSRF-header contract while keeping the security assertions.
+- **Clean-copy release verification** — Ran the published setup from isolated source with fresh caches and checked startup, the synthetic workflow, packaging, and shutdown.
+- **Hosted GitHub Actions** — Turned the locally validated, pinned workflow into a successful run against the approved release revision.
+
+[Read the lifecycle evidence, case studies, and observed model metadata](evidence/competition.md#how-i-used-codex).
+
+## Engineering verification
+
+- **Hosted rc.3 verification:** 22 PostgreSQL integration tests and five Chromium tests passed, along with configured coverage gates, production artifact inspection, and scoped secret and dependency scans. [Verify Resolve run #1](https://github.com/baggashivansh/resolve/actions/runs/48778008117).
+- **Historical local measurements:** JaCoCo measured 96.28% line and 83.44% branch coverage across cases and the deletion journal. Separate whole-code Sonar analysis recorded A/A/A for maintainability, reliability, and security, with 0.0% production duplication.
+- **Open measurements:** Sonar-native changed-code attribution and the aggregate internal engineering quality score remain **UNVERIFIED**.
 
 ## Run the synthetic judge demo
 
@@ -63,11 +154,22 @@ Outside the `local` profile, startup with Flyway requires `RESOLVE_MIGRATION_USE
 
 The application serves the home page, case workspace, `/demo/` and `/evidence/` on the same origin. At the default port, open `http://localhost:8080/`. The demo is synthetic and its ZIP is marked for demonstration only. Browser verification uses the test-only loopback issuer. With the disposable database configured, run `npm --prefix frontend exec -- playwright install chromium` and `npm --prefix frontend run test:e2e`. Run the browser suite after the Maven suite completes so the issuer port is free.
 
-## Preparing a case
+## Security and limitations
 
-Add one UTF-8 `.txt` file or paste text. Each attachment is limited to 256 KiB, with at most 10 per case and 16 MiB per account. Use labels such as `Order reference: SAMPLE-100`, `Purchase amount: INR 499.90` and `Purchase date: 2026-11-12`. Ambiguous dates and unsupported layouts require manual entry. Confirm only details supported by your evidence. Correcting a suggestion keeps the rejected original and its source. Deleting an attachment also deletes its source-linked facts.
+Use fictional data only. The public Cloudflare Pages site is a static showcase. It runs no Resolve backend and accepts no consumer records. There is no verified production deployment or automatic complaint submission. Production authentication and ingress verification, provider-backed restoration, and primary participant research remain open.
 
-Review the timeline and preparation checklist, edit the complaint as needed and select evidence to share. Draft edits stay in the current browser view. Preview the selection before downloading. The ZIP contains the complaint, confirmed chronology, index and selected text files. Review the files for sensitive information before sharing. Resolve does not submit the package.
+## Repository guide
 
-- [Engineering directive](AGENTS.md)
-- [Competition evidence](evidence/competition.md)
+```text
+frontend/app/           Static pages and case workspace
+frontend/tests/         Playwright browser tests
+backend/src/main/      Spring application, configuration and migrations
+backend/src/test/      Integration tests and test-only launcher
+evidence/              Competition evidence and manifest
+.github/workflows/     Hosted verification workflow
+.agents/skills/        Reusable Codex evidence skill
+```
+
+[Engineering directive](AGENTS.md) · [Competition evidence](evidence/competition.md) · [Verification workflow](.github/workflows/verify.yml) · [Codex evidence skill](.agents/skills/resolve-evidence/SKILL.md) · [Runnable release](https://github.com/baggashivansh/resolve/releases/tag/v0.1.0-submission-rc.3)
+
+Built by Shivansh Bagga for the Build with Codex One-Month Challenge. Released under the [Apache-2.0 license](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md).
