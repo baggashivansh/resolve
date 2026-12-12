@@ -1,8 +1,19 @@
 # Resolve
 
-Resolve is a consumer grievance preparation project for India, initially in English. It will help people turn receipts, messages and payment records into a chronological, evidence-backed case for a delayed merchant refund or incorrect merchant charge.
+Resolve helps people in India prepare evidence-backed complaints about delayed merchant refunds and incorrect charges. It links suggested facts to their sources, organizes confirmed details into a timeline, and exports a reviewable complaint packet. The consumer decides what to share.
 
-The first workflow is intended to support private evidence, user-confirmed facts, a missing-evidence checklist, an editable complaint draft, official escalation sources, a reviewed export and follow-up tracking. The consumer decides what to share and submits complaints through the appropriate channel.
+## Product demonstration
+
+The three-minute walkthrough follows a fictional refund case from pasted evidence and source-linked review to an editable complaint and downloadable ZIP. The footage uses the running application and includes AI-assisted narration and captions.
+
+[![Resolve three-minute product walkthrough](https://resolve-showcase.pages.dev/assets/resolve-demo-thumbnail.png)](https://resolve-showcase.pages.dev/#demo)
+
+- [Watch the three-minute walkthrough](https://resolve-showcase.pages.dev/#demo)
+- [Source-linked fact review](https://resolve-showcase.pages.dev/assets/source.png) · [Confirmed timeline](https://resolve-showcase.pages.dev/assets/timeline.png) · [Export preview](https://resolve-showcase.pages.dev/assets/preview.png)
+- [Download the fictional complaint packet](https://resolve-showcase.pages.dev/assets/resolve-fictional-complaint.zip)
+- [Read the walkthrough and Codex evidence](evidence/competition.md#three-minute-walkthrough)
+- [Run the existing synthetic source release](https://github.com/baggashivansh/resolve/releases/tag/v0.1.0-submission-rc.3)
+- [See the successful release verification run](https://github.com/baggashivansh/resolve/actions/runs/48778008117)
 
 ## Current status
 
@@ -36,8 +47,6 @@ Prerequisites: Java 21, Node 24.24.0 with npm 11.21.3, PostgreSQL 17.11 client a
 ```
 
 Open [Home](http://localhost:18080/), the [anonymous demo](http://localhost:18080/demo/), or [Engineering Evidence](http://localhost:18080/evidence/). The optional private synthetic workspace uses `synthetic-shopper` and `synthetic-local-only` on the local demo sign-in screen. No Auth0 tenant or owner credentials are needed. Press Ctrl+C in the launcher terminal to stop the app and issuer and run the PostgreSQL cleanup trap. If interrupted before cleanup, stop the exact disposable cluster with `pg_ctl -D "<judge_dir>/db" -m fast -w stop`.
-
-[Three-minute walkthrough and Codex evidence candidate](evidence/competition.md)
 
 ## Local development
 

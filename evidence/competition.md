@@ -72,6 +72,22 @@ Merchant response: Checking the refund status
 Refund issued: Merchant says it issued the refund
 ```
 
+## Product demonstration evidence
+
+**RES-DEMO-001 · Document, Ship and Automate · December 12, 2026.** I requested a three-minute judge walkthrough using fictional evidence and the existing product. I kept the feature freeze and required separate approval for uploads or deployment. The public evidence baseline for the demonstration is [the approved documentation commit](https://github.com/baggashivansh/resolve/commit/2d064ec8448aa83c85279c760478078e82eb73e97438322b07c08f98d6da1441).
+
+- **Document.** Codex used Playwright with installed Chrome to capture a real synthetic refund case and public GitHub pages. It assembled selected shots with local macOS speech synthesis, captions and AVFoundation. The 180-second master is 1920 × 1080 at 30 fps.
+- **Ship.** The browser created a fictional case, pasted evidence, confirmed and corrected source-linked facts, reviewed the timeline and missing evidence, edited the complaint and downloaded an actual Resolve ZIP. Verification included decoding the exported video, inspecting frames across the timeline, decoding the audio without sample clipping and testing ZIP integrity. The packet contains a complaint, chronology, selected evidence and index.
+- **Automate.** Playwright drove the case workflow and captured real screens. Local tooling timed the narration and assembled the MP4. Resolve, the test issuer and disposable PostgreSQL ran on loopback and were shut down after capture. No hosted automation run is claimed for media production.
+
+**Model:** UNVERIFIED. **Reasoning effort:** UNVERIFIED. **Selection rationale:** UNVERIFIED. Artifact inventory includes the MP4, caption file, transcript, thumbnail, product screenshots and fictional complaint packet. The owner authorized publication of the static presentation on Cloudflare Pages. This synthetic demonstration does not establish independent participant findings.
+
+Anonymous verification matched the homepage and all eight assets to the approved local package. Signed-out Chrome checks at 1440, 390 and 320 pixels confirmed 180-second 1080p video playback, decoded narration, all 29 caption cues, screenshot rendering and a byte-identical complaint ZIP. No console errors were observed.
+
+- [Static product showcase and narrated walkthrough](https://resolve-showcase.pages.dev/#demo)
+- [English captions](https://resolve-showcase.pages.dev/assets/resolve-demo.vtt)
+- [Fictional complaint packet exported by Resolve](https://resolve-showcase.pages.dev/assets/resolve-fictional-complaint.zip)
+
 ## Published release and remaining limits
 
 The public [rc.3 release](https://github.com/baggashivansh/resolve/releases/tag/v0.1.0-submission-rc.3) contains a 51-file synthetic source archive with the approved Apache-2.0 license and applicable source notices. The uploaded and anonymously downloaded archive matched SHA-256 `a59b94df7256305bbf9bf4093093e2b1ca06de7b64e27380899c4d41b432da4b`. The source archive excludes the built JAR and installed dependencies.
