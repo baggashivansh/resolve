@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static in.resolve.cases.EvidenceFacts.Kind.*;
 
@@ -31,11 +32,13 @@ final class Resolution {
         var remedy = row.kind() == CaseService.Kind.DELAYED_REFUND
                 ? "Please review the refund and confirm its status and reference."
                 : "Please review the charge and correct any discrepancy.";
+        var disputed = gaps.stream().flatMap(gap -> gap.relatedFactIds().stream()).collect(Collectors.toSet());
+        var unresolved = new StringBuilder();
         var details = new StringBuilder();
         var narrative = new StringBuilder();
         for (var fact : confirmed) {
             String line = "- " + label(fact.kind()) + ": " + describe(fact.value());
-            narrative.append(line).append('\n');
+            (disputed.contains(fact.id()) ? unresolved : narrative).append(line).append('\n');
             details.append(line);
             if (fact.source() != null) {
                 details.append(" [evidence ").append(fact.source().attachmentId()).append("]");
@@ -44,6 +47,8 @@ final class Resolution {
         }
         String text = "To " + row.merchant() + "\n\nRe: " + row.title() + "\n\n" + remedy + "\n"
                 + (narrative.isEmpty() ? "" : "\nDetails reviewed:\n" + narrative)
+                + (unresolved.isEmpty() ? "" : "\nUnresolved amount discrepancy. The correct amount requires verification:\n"
+                        + unresolved)
                 + "\nThank you.\n";
         boolean current = !today.isBefore(REVIEWED) && !today.isAfter(REVIEWED.plusDays(90));
         boolean prepared = grouped.containsKey(ORDER_REFERENCE) && grouped.containsKey(MERCHANT_RESPONSE);

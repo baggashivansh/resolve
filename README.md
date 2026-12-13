@@ -21,9 +21,15 @@
 
 [![Resolve product demonstration thumbnail](https://resolve-showcase.pages.dev/assets/resolve-demo-thumbnail.png)](https://resolve-showcase.pages.dev/#demo)
 
-In three minutes, see a fictional refund case move through the running application from raw evidence to a complaint ZIP. The video includes AI-assisted English narration and captions.
+The three-minute rc.3 walkthrough follows a fictional refund case from raw evidence to a complaint ZIP. The video includes AI-assisted English narration and captions.
 
 **27 passing tests in hosted CI** · **96.28% core line / 83.44% core branch coverage locally** · **8 documented lifecycle stages**
+
+## rc.4 verification candidate
+
+The rc.4 candidate flags unresolved charge amounts in generated complaints and exports. It also adds instance-local API quotas and a 32 KiB JSON body limit that applies without a declared length. Local verification passed 25 PostgreSQL integration tests, two limiter unit tests, and five Chrome browser tests. Cases and the deletion journal measured 96.20% line and 84.65% branch coverage. Fresh Sonar measurements and the internal aggregate quality score remain UNVERIFIED.
+
+The linked source release and hosted verification above are for rc.3. [Read the rc.4 correction and final verification evidence](evidence/competition.md#rc4-final-security-and-regression-case-study).
 
 ## The problem
 

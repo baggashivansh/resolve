@@ -32,6 +32,7 @@ spring:
           resolve:
             issuer-uri: ${RESOLVE_OIDC_ISSUER}
 server:
+  forward-headers-strategy: none
   address: ${RESOLVE_BIND_ADDRESS:127.0.0.1}
   servlet:
     session:

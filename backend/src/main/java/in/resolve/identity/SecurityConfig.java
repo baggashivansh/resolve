@@ -1,5 +1,6 @@
 package in.resolve.identity;
 
+import in.resolve.ApiErrors;
 import in.resolve.DeletionJournal;
 import java.io.IOException;
 import java.net.URI;
@@ -19,13 +20,16 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 @Configuration
 class SecurityConfig {
     @Bean
     @Order(1)
-    SecurityFilterChain demoSecurity(HttpSecurity http, @Value("${resolve.origin}") String origin) throws Exception {
+    SecurityFilterChain demoSecurity(HttpSecurity http, @Value("${resolve.origin}") String origin, ApiRateLimiter limiter) throws Exception {
         var repository = new CookieCsrfTokenRepository();
         repository.setCookieName("RESOLVE-DEMO-CSRF");
         repository.setHeaderName("X-CSRF-TOKEN");
@@ -37,6 +41,7 @@ class SecurityConfig {
                 .exceptionHandling(errors -> errors.accessDeniedHandler(
                         (request, response, exception) -> error(response, 403, "access_denied")))
                 .addFilterBefore(requestGuard(origin, null, null), CsrfFilter.class)
+                .addFilterAfter(rateLimit(limiter, null), AuthorizationFilter.class)
                 .build();
     }
 
@@ -44,7 +49,7 @@ class SecurityConfig {
     SecurityFilterChain security(HttpSecurity http, @Value("${resolve.origin}") String origin,
                                  @Value("${server.servlet.session.cookie.secure}") boolean secure,
                                  @Value("${server.address}") String bindAddress, SessionController accounts,
-                                 DeletionJournal journal)
+                                 DeletionJournal journal, ApiRateLimiter limiter)
             throws Exception {
         var address = URI.create(origin);
         boolean loopbackDevelopment = !secure && "http".equals(address.getScheme())
@@ -77,7 +82,34 @@ class SecurityConfig {
                         .authenticationEntryPoint((request, response, exception) -> error(response, 401, "sign_in_required"))
                         .accessDeniedHandler((request, response, exception) -> error(response, 403, "access_denied")))
                 .addFilterBefore(requestGuard(origin, accounts, journal), CsrfFilter.class)
+                .addFilterAfter(rateLimit(limiter, accounts), AuthorizationFilter.class)
                 .build();
+    }
+
+    private static OncePerRequestFilter rateLimit(ApiRateLimiter limiter, SessionController accounts) {
+        return new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                                            FilterChain chain) throws ServletException, IOException {
+                if (accounts == null) {
+                    if (throttled(limiter, request, response, null)) return;
+                } else if (request.getRequestURI().startsWith("/api/v1/")) {
+                    var auth = SecurityContextHolder.getContext().getAuthentication();
+                    if (auth != null && auth.getPrincipal() instanceof OidcUser user
+                            && throttled(limiter, request, response, accounts.accountId(user).toString())) return;
+                }
+                chain.doFilter(request, response);
+            }
+        };
+    }
+
+    private static boolean throttled(ApiRateLimiter limiter, HttpServletRequest request,
+                                     HttpServletResponse response, String account) throws IOException {
+        long seconds = limiter.retryAfter(request, account);
+        if (seconds == 0) return false;
+        response.setHeader("Retry-After", Long.toString(seconds));
+        error(response, 429, "rate_limit_exceeded");
+        return true;
     }
 
     private static OncePerRequestFilter requestGuard(String origin, SessionController accounts, DeletionJournal journal) {
@@ -94,7 +126,7 @@ class SecurityConfig {
                     error(response, 403, "invalid_origin");
                     return;
                 }
-                long limit = (attachmentUpload(request) ? 320L : 32L) * 1024;
+                long limit = attachmentUpload(request) ? 320L * 1024 : ApiErrors.REQUEST_BODY_LIMIT;
                 if (request.getRequestURI().startsWith("/api/v1/") && request.getContentLengthLong() > limit) {
                     error(response, 413, "request_too_large");
                     return;
@@ -115,7 +147,7 @@ class SecurityConfig {
                 || !(session.getAttribute(SessionController.ACCOUNT) instanceof java.util.UUID id)
                 || !accounts.accountExists(id)) {
             session.invalidate();
-            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+            SecurityContextHolder.clearContext();
         }
     }
 
@@ -134,7 +166,7 @@ class SecurityConfig {
     private static void error(HttpServletResponse response, int status, String code) throws IOException {
         response.setStatus(status);
         response.setContentType("application/problem+json");
-        response.getWriter().printf("{\"type\":\"about:blank\",\"title\":\"Access denied\",\"status\":%d,\"code\":\"%s\"}",
-                status, code);
+        response.getWriter().printf("{\"type\":\"about:blank\",\"title\":\"%s\",\"status\":%d,\"code\":\"%s\"}",
+                status == 429 ? "Too Many Requests" : "Access denied", status, code);
     }
 }

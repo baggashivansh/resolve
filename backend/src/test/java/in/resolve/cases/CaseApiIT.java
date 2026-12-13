@@ -1,11 +1,19 @@
 package in.resolve.cases;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import java.io.ByteArrayInputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -14,6 +22,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -25,7 +34,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import testsupport.BrowserLauncher;
 
-@SpringBootTest(properties = {"resolve.retention.enabled=true", "resolve.retention.closed-age=PT1M"})
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"resolve.retention.enabled=true", "resolve.retention.closed-age=PT1M"})
 @ActiveProfiles("local")
 @AutoConfigureMockMvc
 class CaseApiIT {
@@ -36,6 +45,7 @@ class CaseApiIT {
             """;
     private static final ConfigurableApplicationContext ISSUER = BrowserLauncher.startIssuer();
 
+    @LocalServerPort int port;
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbc;
     @Autowired CaseRetention retention;
@@ -256,6 +266,94 @@ class CaseApiIT {
     }
 
     @Test
+    void throttlesDemoByPeerAndExpensiveRequestsByAccount() throws Exception {
+        String demo = "/api/v1/demo";
+        for (int i = 0; i < 30; i++) {
+            mvc.perform(get(demo).with(request -> {
+                request.setRemoteAddr("192.0.2.14");
+                return request;
+            })).andExpect(status().isOk());
+        }
+        mvc.perform(get(demo).header("X-Forwarded-For", "192.0.2.99").with(request -> {
+            request.setRemoteAddr("192.0.2.14");
+            return request;
+        })).andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", org.hamcrest.Matchers.matchesPattern("[1-9][0-9]?")))
+                .andExpect(jsonPath("$.code").value("rate_limit_exceeded"));
+        mvc.perform(get(demo).with(request -> {
+            request.setRemoteAddr("192.0.2.15");
+            return request;
+        })).andExpect(status().isOk());
+
+        String owner = "limited-operations";
+        String path = create(owner, UUID.randomUUID());
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "rate.txt", "text/plain",
+                new byte[]{'a'});
+        mvc.perform(multipart(path + "/attachments").file(file).with(identity(owner)).with(csrf().asHeader())
+                .header("Origin", ORIGIN).header("If-Match", "\"1\"")).andExpect(status().isCreated());
+        for (int i = 0; i < 15; i++) {
+            mvc.perform(jsonPost(path + "/export-preview", owner, "\"2\"", "{\"attachmentIds\":[]}"))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(jsonPost(path + "/export", owner, "\"2\"", "{\"attachmentIds\":[]}"))
+                .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));
+        for (int i = 0; i < 19; i++) {
+            mvc.perform(multipart(path + "/attachments").file(file).with(identity(owner)).with(csrf().asHeader())
+                    .header("Origin", ORIGIN).header("If-Match", "\"2\"")).andExpect(status().isConflict());
+        }
+        mvc.perform(multipart(path + "/attachments").file(file).with(identity(owner)).with(csrf().asHeader())
+                .header("Origin", ORIGIN).header("If-Match", "\"2\"")).andExpect(status().isTooManyRequests());
+        mvc.perform(get(path).with(identity(owner))).andExpect(status().isOk());
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(jsonPost(path + "/export-preview", "limited-other", "\"2\"", "{\"attachmentIds\":[]}"))
+                .andExpect(status().isNotFound());
+        String other = create("limited-other", UUID.randomUUID());
+        mvc.perform(jsonPost(other + "/export-preview", "limited-other", "\"1\"", "{\"attachmentIds\":[]}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void generatedComplaintAndExportIdentifyUnresolvedChargeAmounts() throws Exception {
+        String subject = "conflicting-charge";
+        String path = mvc.perform(post(PATH).with(identity(subject)).with(csrf()).header("Origin", ORIGIN)
+                        .header("Idempotency-Key", UUID.randomUUID().toString()).contentType("application/json")
+                        .content(INPUT.replace("DELAYED_REFUND", "INCORRECT_CHARGE")))
+                .andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "synthetic-charges.txt", "text/plain",
+                "Charged amount: INR 1299.00\nCharged amount: INR 1499.00".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var json = tools.jackson.databind.json.JsonMapper.shared();
+        var uploaded = json.readTree(mvc.perform(multipart(path + "/attachments").file(file).with(identity(subject))
+                        .with(csrf().asHeader()).header("Origin", ORIGIN).header("If-Match", "\"1\""))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsByteArray());
+        var facts = uploaded.get("facts");
+        for (int i = 0; i < facts.size(); i++) {
+            mvc.perform(change(path + "/facts/" + facts.get(i).get("id").asString(), subject,
+                            "\"" + (i + 2) + "\"", "{\"state\":\"CONFIRMED\"}"))
+                    .andExpect(status().isOk());
+        }
+        var detail = json.readTree(mvc.perform(get(path).with(identity(subject)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gaps[?(@.code == 'conflict_payment')]").isNotEmpty())
+                .andReturn().getResponse().getContentAsByteArray());
+        String draft = detail.at("/draft/text").asString();
+        org.assertj.core.api.Assertions.assertThat(draft).contains("Unresolved amount discrepancy", "INR 1299.00",
+                "INR 1499.00", "requires verification");
+        String selection = "{\"attachmentIds\":[\"" + uploaded.at("/attachment/id").asString() + "\"]}";
+        var preview = json.readTree(mvc.perform(jsonPost(path + "/export-preview", subject, "\"4\"", selection))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.draftText").value(draft))
+                .andReturn().getResponse().getContentAsByteArray());
+        String payload = selection.substring(0, selection.length() - 1)
+                + ",\"previewToken\":\"" + preview.get("previewToken").asString() + "\"}";
+        var zipped = mvc.perform(jsonPost(path + "/export", subject, "\"4\"", payload))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        try (var archive = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zipped))) {
+            org.assertj.core.api.Assertions.assertThat(archive.getNextEntry().getName()).isEqualTo("complaint.txt");
+            org.assertj.core.api.Assertions.assertThat(new String(archive.readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8)).isEqualTo(draft);
+        }
+    }
+
+    @Test
     void distinguishesInvalidUploadAndFactInputsAndRejectsAlteredExport() throws Exception {
         String subject = "export-owner";
         String path = create(subject, UUID.randomUUID());
@@ -339,6 +437,39 @@ class CaseApiIT {
         mvc.perform(change(path, subject, "\"12\"", "{\"status\":\"CLOSED\"}")).andExpect(status().isOk());
         mvc.perform(jsonPost(path + "/facts", subject, "\"13\"",
                 "{\"kind\":\"NOTE\",\"value\":{\"text\":\"Synthetic\"}}")).andExpect(status().isConflict());
+    }
+
+    @Test
+    void boundsChunkedJsonBeforeDemoSelectionRuns() throws Exception {
+        var demo = URI.create("http://127.0.0.1:" + port + "/api/v1/demo");
+        try (var client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofSeconds(5)).build()) {
+            var fixture = client.send(HttpRequest.newBuilder(demo).timeout(Duration.ofSeconds(5)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(fixture.statusCode()).isEqualTo(200);
+            String cookie = fixture.headers().allValues("Set-Cookie").stream()
+                    .filter(value -> value.startsWith("RESOLVE-DEMO-CSRF=")).findFirst().orElseThrow().split(";", 2)[0];
+            String csrfToken = fixture.headers().firstValue("X-CSRF-TOKEN").orElseThrow();
+            String valid = "{\"acceptedFactIds\":[],\"selectedAttachmentIds\":[]}";
+            String invalid = valid.replaceFirst("\\[\\]", "[\"" + UUID.randomUUID() + "\"]");
+            assertThat(sendChunkedPreview(client, demo, cookie, csrfToken, valid).statusCode()).isEqualTo(200);
+            assertThat(sendChunkedPreview(client, demo, cookie, csrfToken, invalid).statusCode()).isEqualTo(422);
+            var oversized = sendChunkedPreview(client, demo, cookie, csrfToken, invalid + " ".repeat(32 * 1024));
+            assertThat(oversized.statusCode()).isEqualTo(413);
+            assertThat(tools.jackson.databind.json.JsonMapper.shared().readTree(oversized.body())
+                    .path("code").asString()).isEqualTo("request_too_large");
+        }
+    }
+
+    private static HttpResponse<String> sendChunkedPreview(HttpClient client, URI demo, String cookie,
+                                                            String csrfToken, String json) throws Exception {
+        var body = HttpRequest.BodyPublishers.ofInputStream(
+                () -> new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
+        assertThat(body.contentLength()).isEqualTo(-1);
+        var request = HttpRequest.newBuilder(URI.create(demo + "/preview")).timeout(Duration.ofSeconds(5))
+                .header("Origin", ORIGIN).header("Cookie", cookie).header("X-CSRF-TOKEN", csrfToken)
+                .header("Content-Type", "application/json").POST(body).build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     @Test
