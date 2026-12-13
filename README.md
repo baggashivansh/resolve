@@ -5,16 +5,16 @@
 
 <p align="center">
   <a href="evidence/competition.md"><img alt="Built with Codex" src="https://img.shields.io/badge/Built_with-Codex-29483e"></a>
-  <a href="https://github.com/baggashivansh/resolve/actions/runs/48778008117"><img alt="GitHub Actions verification passed" src="https://img.shields.io/badge/Verification-passed-236c4f"></a>
+  <a href="https://github.com/baggashivansh/resolve/actions/runs/49113064306/attempts/2"><img alt="GitHub Actions verification passed" src="https://img.shields.io/badge/Verification-passed-236c4f"></a>
   <a href="LICENSE"><img alt="Apache 2.0 license" src="https://img.shields.io/badge/License-Apache--2.0-455766"></a>
-  <a href="https://github.com/baggashivansh/resolve/releases/tag/v0.1.0-submission-rc.3"><img alt="Published release v0.1.0-submission-rc.3" src="https://img.shields.io/badge/Release-rc.3-455766"></a>
+  <a href="https://github.com/baggashivansh/resolve/releases/tag/v0.1.0-submission-rc.4"><img alt="Published release v0.1.0-submission-rc.4" src="https://img.shields.io/badge/Release-rc.4-455766"></a>
 </p>
 
 <p align="center">
   <a href="https://resolve-showcase.pages.dev/">Product Showcase</a> ·
   <a href="https://resolve-showcase.pages.dev/#demo">Watch Demo</a> ·
   <a href="evidence/competition.md">Codex Evidence</a> ·
-  <a href="https://github.com/baggashivansh/resolve/releases/tag/v0.1.0-submission-rc.3">Runnable Release</a>
+  <a href="https://github.com/baggashivansh/resolve/releases/tag/v0.1.0-submission-rc.4">Runnable Release</a>
 </p>
 
 ## Product demonstration
@@ -23,13 +23,13 @@
 
 The three-minute rc.3 walkthrough follows a fictional refund case from raw evidence to a complaint ZIP. The video includes AI-assisted English narration and captions.
 
-**27 passing tests in hosted CI** · **96.28% core line / 83.44% core branch coverage locally** · **8 documented lifecycle stages**
+**32 passing rc.4 tests in hosted CI** · **96.20% core line / 84.65% core branch coverage locally** · **8 documented lifecycle stages**
 
-## rc.4 verification candidate
+## rc.4 release verification
 
-The rc.4 candidate flags unresolved charge amounts in generated complaints and exports. It also adds instance-local API quotas and a 32 KiB JSON body limit that applies without a declared length. Local verification passed 25 PostgreSQL integration tests, two limiter unit tests, and five Chrome browser tests. Cases and the deletion journal measured 96.20% line and 84.65% branch coverage. Fresh Sonar measurements and the internal aggregate quality score remain UNVERIFIED.
+The rc.4 release flags unresolved charge amounts in generated complaints and exports. It also adds instance-local API quotas and a 32 KiB JSON body limit that applies without a declared length. Local verification passed 25 PostgreSQL integration tests, two limiter unit tests, and five Chrome browser tests. Cases and the deletion journal measured 96.20% line and 84.65% branch coverage. Fresh Sonar measurements and the internal aggregate quality score remain UNVERIFIED.
 
-The linked source release and hosted verification above are for rc.3. [Read the rc.4 correction and final verification evidence](evidence/competition.md#rc4-final-security-and-regression-case-study).
+[Download rc.4](https://github.com/baggashivansh/resolve/releases/tag/v0.1.0-submission-rc.4) · [Hosted rc.4 verification](https://github.com/baggashivansh/resolve/actions/runs/49113064306/attempts/2). [Read the rc.4 correction and final verification evidence](evidence/competition.md#rc4-final-security-and-regression-case-study).
 
 ## The problem
 
@@ -112,8 +112,9 @@ Codex helped inspect the repository and research the problem, turn requirements 
 
 ## Engineering verification
 
+- **Hosted rc.4 verification:** 25 PostgreSQL integration tests, two limiter unit tests, and five Playwright tests passed. Coverage gates, packaging, distribution inspection, and scoped scans passed. [Verify Resolve attempt 2](https://github.com/baggashivansh/resolve/actions/runs/49113064306/attempts/2).
 - **Hosted rc.3 verification:** 22 PostgreSQL integration tests and five Chromium tests passed, along with configured coverage gates, production artifact inspection, and scoped secret and dependency scans. [Verify Resolve run #1](https://github.com/baggashivansh/resolve/actions/runs/48778008117).
-- **Historical local measurements:** JaCoCo measured 96.28% line and 83.44% branch coverage across cases and the deletion journal. Separate whole-code Sonar analysis recorded A/A/A for maintainability, reliability, and security, with 0.0% production duplication.
+- **Historical rc.3 local measurements:** JaCoCo measured 96.28% line and 83.44% branch coverage across cases and the deletion journal. Separate whole-code Sonar analysis recorded A/A/A for maintainability, reliability, and security, with 0.0% production duplication.
 - **Open measurements:** Sonar-native changed-code attribution and the aggregate internal engineering quality score remain **UNVERIFIED**.
 
 ## Run the synthetic judge demo
@@ -176,6 +177,6 @@ evidence/              Competition evidence and manifest
 .agents/skills/        Reusable Codex evidence skill
 ```
 
-[Engineering directive](AGENTS.md) · [Competition evidence](evidence/competition.md) · [Verification workflow](.github/workflows/verify.yml) · [Codex evidence skill](.agents/skills/resolve-evidence/SKILL.md) · [Runnable release](https://github.com/baggashivansh/resolve/releases/tag/v0.1.0-submission-rc.3)
+[Engineering directive](AGENTS.md) · [Competition evidence](evidence/competition.md) · [Verification workflow](.github/workflows/verify.yml) · [Codex evidence skill](.agents/skills/resolve-evidence/SKILL.md) · [Runnable release](https://github.com/baggashivansh/resolve/releases/tag/v0.1.0-submission-rc.4)
 
 Built by Shivansh Bagga for the Build with Codex One-Month Challenge. Released under the [Apache-2.0 license](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md).
